@@ -7,6 +7,7 @@ use App\Models\MasterRekeningTujuan;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Get;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Form;
@@ -51,8 +52,8 @@ class PengaturanKeuangan extends Page implements HasForms, HasTable
         return $form
             ->schema([
                 Select::make('tahun')
-                    ->label('Tahun Ajaran')
-                    ->options(fn () => collect(range(now()->year, now()->year - 2))
+                    ->label('Tahun (Angkatan / Tahun Ajaran)')
+                    ->options(fn () => collect(range(now()->year + 1, now()->year - 5))
                         ->mapWithKeys(fn ($y) => [$y => $y . '/' . ($y + 1)]))
                     ->live()
                     ->afterStateUpdated(function (string $state): void {
@@ -62,11 +63,13 @@ class PengaturanKeuangan extends Page implements HasForms, HasTable
                     })
                     ->required(),
                 TextInput::make('nominal_spp')
-                    ->label('Nominal SPP (Rp)')
-                    ->numeric()->prefix('Rp')->required(),
+                    ->label(fn (Get $get) => 'Nominal SPP per Bulan — Angkatan ' . ($get('tahun') ?? now()->year) . ' (Rp)')
+                    ->numeric()->prefix('Rp')->required()
+                    ->helperText('Dipakai untuk siswa berangkatan tahun ini (mulai berlaku TA 2027/2028).'),
                 TextInput::make('nominal_daftar_ulang')
-                    ->label('Nominal Daftar Ulang (Rp)')
-                    ->numeric()->prefix('Rp')->required(),
+                    ->label(fn (Get $get) => 'Nominal Daftar Ulang — TA ' . ($get('tahun') ?? now()->year) . '/' . (((int) ($get('tahun') ?? now()->year)) + 1) . ' (Rp)')
+                    ->numeric()->prefix('Rp')->required()
+                    ->helperText('Dipakai saat daftar ulang ke tahun ajaran ini.'),
             ])
             ->statePath('data')
             ->model(MasterBiaya::class);

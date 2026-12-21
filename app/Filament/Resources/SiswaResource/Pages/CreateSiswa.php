@@ -47,32 +47,39 @@ class CreateSiswa extends CreateRecord
 
     protected function afterCreate(): void
     {
+        $tahunAjaran = $this->akademikData['_tahun_ajaran'] ?? $this->defaultTahunAjaran();
+        $parts       = explode('/', $tahunAjaran);
+        $tahunMulai  = (int) ($parts[0] ?? now()->year);
+
         if ($this->record->is_calon && $this->nominalBiayaPendaftaran !== null) {
             Tagihan::create([
                 'siswa_id'            => $this->record->id,
                 'jenis_pembayaran_id' => 1,
                 'bulan'               => now()->format('m'),
-                'tahun'               => now()->format('Y'),
+                'tahun'               => (string) $tahunMulai,
                 'nominal_tagihan'     => $this->nominalBiayaPendaftaran,
                 'status'              => 'belum_bayar',
             ]);
         }
 
-        if (! $this->record->is_calon && $this->akademikData['_kelas']) {
-            $parts = explode('/', $this->akademikData['_tahun_ajaran']);
-            $tahunMulai = (int) ($parts[0] ?? now()->year);
+        if (! $this->record->is_calon) {
+            if (empty($this->record->angkatan)) {
+                $this->record->update(['angkatan' => $tahunMulai]);
+            }
 
-            SiswaKelasHistory::create([
-                'siswa_id'      => $this->record->id,
-                'kelas'         => $this->akademikData['_kelas'],
-                'tingkat'       => (int) $this->akademikData['_kelas'],
-                'jenis_sekolah' => $this->akademikData['_jenis_sekolah'],
-                'tahun_ajaran'  => $this->akademikData['_tahun_ajaran'],
-                'tahun_mulai'   => $tahunMulai,
-                'mutasi'        => 'naik',
-                'is_current'    => true,
-                'created_by'    => auth()->id() ?? 1,
-            ]);
+            if ($this->akademikData['_kelas']) {
+                SiswaKelasHistory::create([
+                    'siswa_id'      => $this->record->id,
+                    'kelas'         => $this->akademikData['_kelas'],
+                    'tingkat'       => (int) $this->akademikData['_kelas'],
+                    'jenis_sekolah' => $this->akademikData['_jenis_sekolah'],
+                    'tahun_ajaran'  => $tahunAjaran,
+                    'tahun_mulai'   => $tahunMulai,
+                    'mutasi'        => 'naik',
+                    'is_current'    => true,
+                    'created_by'    => auth()->id() ?? 1,
+                ]);
+            }
         }
     }
 

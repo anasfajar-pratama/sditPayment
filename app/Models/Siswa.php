@@ -85,4 +85,15 @@ class Siswa extends Model
             if ($tahunAjaran) $q->where('tahun_ajaran', $tahunAjaran);
         });
     }
+
+    public function angkatanEfektif(): ?int
+    {
+        if ($this->angkatan !== null && $this->angkatan !== '') {
+            return (int) $this->angkatan;
+        }
+
+        $tahun = $this->kelasHistories()->min('tahun_mulai');
+
+        return $tahun !== null ? (int) $tahun : null;
+    }
 }

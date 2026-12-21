@@ -130,28 +130,24 @@ class KasHarianPage extends Page
     #[Computed]
     public function entries(): array
     {
-        $rows  = $this->buildQuery()->orderBy('tanggal')->orderBy('id')->get();
-        $saldo = 0;
+        $rows = $this->buildQuery()->orderBy('tanggal')->orderBy('id')->get();
+
         $result = [];
-
-        foreach ($rows as $row) {
-            $saldo += (float) ($row->debit  ?? 0);
-            $saldo -= (float) ($row->kredit ?? 0);
-
+        foreach (KasHarian::ringkasanHarian($rows) as $day) {
             $result[] = [
-                'id'               => $row->id,
-                'tanggal'          => $row->tanggal->format('d M y'),
-                'uraian'           => $row->uraian,
-                'sub_kategori'     => $row->sub_kategori,
-                'akun'             => $row->akun?->nama_akun,
-                'rekening_tujuan'  => $row->rekening_tujuan,
-                'debit'            => $row->debit,
-                'kredit'           => $row->kredit,
-                'saldo'            => $saldo,
-                'source'           => $row->source,
-                'bukti'            => $row->bukti,
-                'bukti_url'        => $row->bukti_url,
-                'source_bukti_url' => $row->source_bukti_url,
+                'id'               => null,
+                'tanggal'          => $day['tanggal']->format('d M y'),
+                'uraian'           => $day['uraian'],
+                'sub_kategori'     => null,
+                'akun'             => null,
+                'rekening_tujuan'  => null,
+                'debit'            => $day['debit'] > 0 ? $day['debit'] : 0.0,
+                'kredit'           => $day['kredit'] > 0 ? $day['kredit'] : 0.0,
+                'saldo'            => $day['saldo'],
+                'source'           => 'summary',
+                'bukti'            => null,
+                'bukti_url'        => null,
+                'source_bukti_url' => null,
             ];
         }
 

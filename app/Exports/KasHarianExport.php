@@ -17,9 +17,6 @@ class KasHarianExport implements FromArray, WithColumnWidths, WithStrictNullComp
         'No',
         'Tanggal',
         'Uraian',
-        'Akun',
-        'Rekening Tujuan',
-        'Sub Kategori',
         'Debit',
         'Kredit',
         'Saldo',
@@ -51,13 +48,10 @@ class KasHarianExport implements FromArray, WithColumnWidths, WithStrictNullComp
         return [
             'A' => 6,
             'B' => 14,
-            'C' => 44,
-            'D' => 22,
-            'E' => 24,
-            'F' => 20,
-            'G' => 14,
-            'H' => 14,
-            'I' => 16,
+            'C' => 50,
+            'D' => 14,
+            'E' => 14,
+            'F' => 16,
         ];
     }
 
@@ -67,15 +61,15 @@ class KasHarianExport implements FromArray, WithColumnWidths, WithStrictNullComp
 
         $sheet->getRowDimension(1)->setRowHeight(24);
 
-        $sheet->mergeCells('A1:I1');
+        $sheet->mergeCells('A1:F1');
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
         $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-        $sheet->mergeCells('A2:I2');
+        $sheet->mergeCells('A2:F2');
         $sheet->getStyle('A2')->getFont()->setBold(true)->setSize(11);
         $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-        $headerRange = "A{$this->headerRow}:I{$this->headerRow}";
+        $headerRange = "A{$this->headerRow}:F{$this->headerRow}";
 
         $sheet->getStyle($headerRange)->applyFromArray([
             'font' => [
@@ -97,10 +91,10 @@ class KasHarianExport implements FromArray, WithColumnWidths, WithStrictNullComp
 
         $firstRow = $this->headerRow + 1;
 
-        $sheet->getStyle("A{$firstRow}:I{$lastRow}")
+        $sheet->getStyle("A{$firstRow}:F{$lastRow}")
             ->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
 
-        $totalRange = "A{$this->totalRow}:I{$this->totalRow}";
+        $totalRange = "A{$this->totalRow}:F{$this->totalRow}";
 
         $sheet->getStyle($totalRange)->applyFromArray([
             'font' => [
@@ -119,10 +113,10 @@ class KasHarianExport implements FromArray, WithColumnWidths, WithStrictNullComp
         $sheet->getStyle("B{$firstRow}:B{$lastRow}")
             ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-        $sheet->getStyle("G{$firstRow}:I{$lastRow}")
+        $sheet->getStyle("D{$firstRow}:F{$lastRow}")
             ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
-        $sheet->getStyle("G{$firstRow}:I{$lastRow}")
+        $sheet->getStyle("D{$firstRow}:F{$lastRow}")
             ->getNumberFormat()->setFormatCode('#,##0');
 
         return [];
@@ -130,7 +124,7 @@ class KasHarianExport implements FromArray, WithColumnWidths, WithStrictNullComp
 
     private function build(): void
     {
-        $blank = array_fill(0, 9, '');
+        $blank = array_fill(0, 6, '');
 
         $this->rows[] = ['LAPORAN KAS GABUNGAN'];
         $this->rows[] = ['Periode: '.$this->judulPeriode];
@@ -142,9 +136,6 @@ class KasHarianExport implements FromArray, WithColumnWidths, WithStrictNullComp
                 $index + 1,
                 $entry['tanggal'],
                 $entry['uraian'],
-                $entry['akun'] ?? '—',
-                $entry['rekening_tujuan'] ?: '—',
-                $entry['sub_kategori'] ?: '—',
                 (float) ($entry['debit'] ?? 0),
                 (float) ($entry['kredit'] ?? 0),
                 (float) $entry['saldo'],
@@ -154,9 +145,6 @@ class KasHarianExport implements FromArray, WithColumnWidths, WithStrictNullComp
         $this->totalRow = count($this->rows) + 1;
 
         $this->rows[] = [
-            '',
-            '',
-            '',
             '',
             '',
             'TOTAL',

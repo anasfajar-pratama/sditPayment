@@ -78,7 +78,8 @@ class KasHarian extends Model
         //     \Log::warning('KasHarian: SKIP duplikat', ['source_id' => $pembayaran->id]);
         //     return;  // ← ini kemungkinan besar penyebabnya
         // }
-        $namaJenis = strtolower($pembayaran->jenisPembayaran?->nama ?? '');
+        $namaJenisRaw = $pembayaran->jenisPembayaran?->nama ?? '';
+        $namaJenis    = strtolower($namaJenisRaw);
         $kodeAkun  = match(true) {
             str_contains($namaJenis, 'spp')          => '4101',
             str_contains($namaJenis, 'daftar ulang')  => '4102',
@@ -97,14 +98,19 @@ class KasHarian extends Model
 
         $siswa      = Siswa::with('kelasSaatIni')->find($pembayaran->siswa_id);
         $bulanLabel = $bulanLabels[$pembayaran->bulan] ?? '';
-        $kelas = $pembayaran->jenisPembayaran->nama === 'Daftar Masuk'
+        $kelas = $namaJenisRaw === 'Daftar Masuk'
             ? ''
             : ' Kls ' . ($siswa?->kelasSaatIni?->kelas ?? '-');
 
-        $uraian = "{$siswa?->nama}{$kelas}"
-            . " — {$pembayaran->jenisPembayaran->nama}"
-            . ($bulanLabel ? " {$bulanLabel}" : '')
-            . " {$pembayaran->tahun}";
+        $uraian = "{$siswa?->nama}{$kelas} — {$namaJenisRaw}";
+
+        if ($namaJenis === 'daftar ulang') {
+            $tahunMulai = (int) $pembayaran->tahun;
+            $uraian .= " T.A {$tahunMulai}/" . ($tahunMulai + 1);
+        } else {
+            $uraian .= ($bulanLabel ? " {$bulanLabel}" : '')
+                . " {$pembayaran->tahun}";
+        }
 
         $record = static::create([
             'tanggal'               => $pembayaran->tanggal_bayar,
@@ -226,5 +232,56 @@ class KasHarian extends Model
         static::where('source', 'token')
               ->where('source_id', $pembelianId)
               ->delete();
+    }
+
+    /**
+     * Ringkas baris Kas Harian menjadi 1 baris per tanggal (setoran kas harian).
+     */
+    public static function ringkasanHarian(iterable $rows): array
+    {
+        $days = [];
+
+        foreach ($rows as $row) {
+            $tanggal = $row->tanggal instanceof \Carbon\CarbonInterface
+                ? $row->tanggal->copy()
+                : \Carbon\Carbon::parse($row->tanggal);
+            $key = $tanggal->toDateString();
+
+            if (! isset($days[$key])) {
+                $days[$key] = [
+                    'tanggal' => $tanggal->startOfDay(),
+                    'debit'   => 0.0,
+                    'kredit'  => 0.0,
+                ];
+            }
+
+            $days[$key]['debit']  += (float) ($row->debit ?? 0);
+            $days[$key]['kredit'] += (float) ($row->kredit ?? 0);
+        }
+
+        ksort($days);
+
+        $bulanIndonesia = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        $result = [];
+        foreach ($days as $key => $day) {
+            $tanggal = $day['tanggal'];
+            $namaBulan = $bulanIndonesia[$tanggal->month] ?? $tanggal->format('F');
+
+            $result[] = [
+                'tanggal'     => $tanggal,
+                'tanggal_raw' => $key,
+                'uraian'      => 'SETORAN KAS HARIAN ' . $tanggal->day . ' ' . $namaBulan . ' ' . $tanggal->year,
+                'debit'       => $day['debit'],
+                'kredit'      => $day['kredit'],
+                'saldo'       => $day['debit'] - $day['kredit'],
+            ];
+        }
+
+        return $result;
     }
 }

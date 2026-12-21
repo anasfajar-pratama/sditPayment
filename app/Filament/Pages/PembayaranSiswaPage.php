@@ -6,6 +6,7 @@ use App\Models\Akun;
 use App\Models\JenisPembayaran;
 use App\Models\KasHarian;
 use App\Models\LogDanaMasuk;
+use App\Models\MasterBiaya;
 use App\Models\Pembayaran;
 use App\Models\Siswa;
 use App\Models\SiswaKelasHistory;
@@ -51,6 +52,22 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
 
     public string $filterJenisSekolah = '';
     public string $filterKelas        = '';
+    public string $matrixTahunMulai   = '';
+
+    public function mount(): void
+    {
+        $this->matrixTahunMulai = (string) $this->akademikTahunMulai();
+    }
+
+    public function updatedMatrixTahunMulai(): void
+    {
+        unset($this->sppMatrixKelas);
+    }
+
+    public function matrixTahunAjaranMulai(): int
+    {
+        return (int) ($this->matrixTahunMulai ?: $this->akademikTahunMulai());
+    }
 
     public function updatedViewMode(): void
     {
@@ -157,7 +174,7 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
         foreach ($pembayaranAll as $p) {
             $bulan    = (int) $p->bulan;
             $tahun    = (int) $p->tahun;
-            $taMulai  = $bulan >= 7 ? $tahun : $tahun - 1;
+            $taMulai  = $p->bulan ? ($bulan >= 7 ? $tahun : $tahun - 1) : $tahun;
             $taLabel  = "{$taMulai}/" . ($taMulai + 1);
 
             if (! isset($grouped[$taLabel])) {
@@ -174,7 +191,7 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
             $grouped[$taLabel]['pembayaran'][] = [
                 'id'         => $p->id,
                 'jenis'      => $p->jenisPembayaran?->nama ?? '—',
-                'bulan'      => $p->bulan ? $this->getBulanLabel($p->bulan) : '—',
+                'bulan'      => $this->labelBulanPembayaran($p->bulan, $p->jenisPembayaran?->nama, '—'),
                 'tahun'      => $p->tahun,
                 'nominal'    => (float) $p->nominal,
                 'tanggal'    => Carbon::parse($p->tanggal_bayar)->format('d M Y'),
@@ -215,7 +232,10 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
     {
         if (! $this->filterJenisSekolah || ! $this->filterKelas) return [];
 
-        $tahunMulai = $this->akademikTahunMulai();
+        $tahunMulai      = $this->matrixTahunAjaranMulai();
+        $akademikBerjalan = $this->akademikTahunMulai();
+        $isNextYear      = $tahunMulai > $akademikBerjalan;
+        $useCohortRules  = $tahunMulai >= MasterBiaya::COHORT_PRICING_START;
 
         $jenisSppId = JenisPembayaran::whereRaw('LOWER(nama) = ?', ['spp'])->value('id');
         $jenisDuId  = JenisPembayaran::whereRaw('LOWER(nama) = ?', ['daftar ulang'])->value('id');
@@ -238,6 +258,10 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
             ];
         }
 
+        if ($isNextYear && $this->isKelasLulus($this->filterKelas, $this->filterJenisSekolah)) {
+            return ['months' => $months, 'rows' => [], 'summary' => [], 'is_new_entry' => false, 'is_dta' => $isDta];
+        }
+
         $students = Siswa::where('status_aktif', true)
             ->whereHas('kelasSaatIni', fn($q) => $q
                 ->where('jenis_sekolah', $this->filterJenisSekolah)
@@ -245,10 +269,11 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
             ->orderBy('nama')
             ->get();
 
-        if ($students->isEmpty()) return ['months' => $months, 'rows' => [], 'summary' => []];
+        if ($students->isEmpty()) return ['months' => $months, 'rows' => [], 'summary' => [], 'is_new_entry' => false, 'is_dta' => $isDta];
 
-        $siswaIds  = $students->pluck('id');
-        $tahunList = array_unique(array_column($months, 'tahun'));
+        $siswaIds    = $students->pluck('id');
+        $tahunList   = array_unique(array_column($months, 'tahun'));
+        $angkatanMap = $this->angkatanMapFor($students);
 
         // ── Batch load SPP pembayaran & tagihan ──
         $pembayaranAll = Pembayaran::where('jenis_pembayaran_id', $jenisSppId)
@@ -322,16 +347,17 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
             ->get()
             ->keyBy('siswa_id');
 
-        // ── Siswa "baru masuk" (kelas entry ATAU punya tagihan BP) → kolom pertama BP ──
+        // ── Siswa "baru masuk" (kelas entry ATAU punya tagihan BP tahun target) → kolom pertama BP ──
         $baruIds = Tagihan::where('jenis_pembayaran_id', $jenisBpId)
             ->whereIn('siswa_id', $siswaIds)
+            ->whereIn('tahun', [(string) $tahunMulai, (string) ($tahunMulai + 1)])
             ->pluck('siswa_id')
             ->flip();
 
         // ── Batch load BP (Biaya Pendaftaran) tagihan & pembayaran ──
         $bpTagihan = collect();
         $bpPembayaran = collect();
-        if ($isNewEntry || $baruIds->isNotEmpty()) {
+        if ($isNewEntry || $baruIds->isNotEmpty() || $useCohortRules) {
             $bpPembayaran = Pembayaran::where('jenis_pembayaran_id', $jenisBpId)
                 ->whereIn('siswa_id', $siswaIds)
                 ->get()
@@ -343,11 +369,21 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
         }
 
         // ── Latest tagihan (for aksi column) ──
+        $monthPeriods = collect($months)->mapWithKeys(
+            fn ($m) => [$m['bulan'] . '_' . $m['tahun'] => true]
+        );
         $latestTagihan = Tagihan::whereIn('siswa_id', $siswaIds)
-            ->whereIn('tahun', $tahunList)
+            ->whereIn('tahun', array_unique(array_merge($tahunList, [(string) $tahunMulai])))
             ->where('status', 'belum_bayar')
             ->orderByDesc('created_at')
             ->get()
+            ->filter(function ($t) use ($monthPeriods, $tahunMulai) {
+                if ($t->bulan) {
+                    return $monthPeriods->has($t->bulan . '_' . $t->tahun);
+                }
+
+                return (string) $t->tahun === (string) $tahunMulai;
+            })
             ->groupBy('siswa_id')
             ->map(fn ($g) => $g->first());
 
@@ -375,7 +411,10 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
             $lunas          = 0;
             $belumDibayar  = 0;
             $adaBelumBayar = false;
-            $isBaruSiswa   = $isNewEntry || isset($baruIds[$siswa->id]);
+            $angkatanSiswa = $angkatanMap[$siswa->id] ?? null;
+            $isBaruSiswa   = $useCohortRules
+                ? ($angkatanSiswa !== null && $angkatanSiswa === $tahunMulai)
+                : ($isNewEntry || isset($baruIds[$siswa->id]));
 
             // ── Cell BP / Daftar Ulang + Juli ── (DTA tanpa DU/BP)
             if ($isDta) {
@@ -590,6 +629,7 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
                 'nama'                 => $siswa->nama,
                 'kelas'                => $siswa->kelasSaatIni?->kelas ?? '-',
                 'siswa_id'             => $siswa->id,
+                'angkatan'             => $angkatanSiswa,
                 'is_new_entry'         => $isBaruSiswa,
                 'first_cell'           => $firstCell,
                 'cells'                => $cells,
@@ -615,7 +655,14 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
             $summary[] = ['lunas' => $l, 'tunggakan' => $tk, 'belum_dibayar' => $bd];
         }
 
-        return ['months' => $months, 'rows' => $rows, 'summary' => $summary, 'is_new_entry' => $isNewEntry, 'is_dta' => $isDta];
+        return [
+            'months' => $months,
+            'rows' => $rows,
+            'summary' => $summary,
+            'is_new_entry' => $isNewEntry,
+            'is_dta' => $isDta,
+            'tahun_mulai' => $tahunMulai,
+        ];
     }
 
     // ─── Action: Bayar (modal dengan form lengkap) ────────────────────────────
@@ -800,7 +847,11 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
 
                 $bulanOptions = [];
                 $bulanDari = (int) ($arguments['bulan'] ?? 8);
-                $tahunAwal = $this->akademikTahunMulai();
+                $bulanArg  = $arguments['bulan'] ?? null;
+                $tahunArg  = (int) ($arguments['tahun'] ?? $this->akademikTahunMulai());
+                $tahunAwal = ($bulanArg !== null && $bulanArg !== '' && (int) $bulanArg <= 6)
+                    ? $tahunArg - 1
+                    : $tahunArg;
 
                 $startJan = 1;
                 if ($bulanDari >= 7) {
@@ -1461,8 +1512,12 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
         $jenisDuId  = JenisPembayaran::whereRaw('LOWER(nama) = ?', ['daftar ulang'])->value('id');
         $unpaid     = [];
 
-        $isNewEntry = $this->isNewEntryMatrix()
-            || Tagihan::where('siswa_id', $siswaId)->where('jenis_pembayaran_id', 1)->exists();
+        if ($tahunMulai >= MasterBiaya::COHORT_PRICING_START) {
+            $isNewEntry = $siswa !== null && $siswa->angkatanEfektif() === $tahunMulai;
+        } else {
+            $isNewEntry = $this->isNewEntryMatrix()
+                || Tagihan::where('siswa_id', $siswaId)->where('jenis_pembayaran_id', 1)->exists();
+        }
 
         if ($isNewEntry) {
             $bpPaid = Pembayaran::where('siswa_id', $siswaId)
@@ -1539,15 +1594,18 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
             ->modalSubmitActionLabel('Simpan Tagihan')
             ->fillForm(function (array $arguments): array {
                 $siswa = Siswa::with('kelasSaatIni')->findOrFail($arguments['siswa_id']);
-                $tahunMulai = $this->akademikTahunMulai();
+                $tahunMulai = (int) ($arguments['tahun'] ?? $this->akademikTahunMulai());
+                $cohortMode = $tahunMulai >= MasterBiaya::COHORT_PRICING_START;
 
                 $kelas   = $siswa->kelasSaatIni?->kelas ?? '';
                 $jenjang = $siswa->kelasSaatIni?->jenis_sekolah ?? $siswa->calon_jenis ?? '';
-                $isNewEntry = $siswa->is_calon
-                    || $jenjang === 'PAUD'
-                    || ($jenjang === 'SD'  && str_starts_with($kelas, '1'))
-                    || ($jenjang === 'SMP' && str_starts_with($kelas, '7'))
-                    || Tagihan::where('siswa_id', $siswa->id)->where('jenis_pembayaran_id', 1)->exists();
+                $isNewEntry = $cohortMode
+                    ? ($siswa->angkatanEfektif() === $tahunMulai)
+                    : ($siswa->is_calon
+                        || $jenjang === 'PAUD'
+                        || ($jenjang === 'SD'  && str_starts_with($kelas, '1'))
+                        || ($jenjang === 'SMP' && str_starts_with($kelas, '7'))
+                        || Tagihan::where('siswa_id', $siswa->id)->where('jenis_pembayaran_id', 1)->exists());
 
                 $jenisDuId = JenisPembayaran::whereRaw('LOWER(nama) = ?', ['daftar ulang'])->value('id');
                 $bpPaid   = Pembayaran::where('siswa_id', $siswa->id)->where('jenis_pembayaran_id', 1)->whereIn('status', ['lunas', 'cicilan'])->exists();
@@ -1572,8 +1630,12 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
                     '_total_tagihan' => 0,
                     '_is_new_entry' => $isNewEntry,
                     '_du_bp_paid' => $duBpPaid,
-                    'nominal_du' => null,
-                    'nominal_spp_per_bulan' => null,
+                    'nominal_du' => $cohortMode && ! $isNewEntry
+                        ? (MasterBiaya::nominalDaftarUlang($tahunMulai) ?: null)
+                        : null,
+                    'nominal_spp_per_bulan' => $cohortMode
+                        ? (MasterBiaya::sppUntukSiswa($siswa, $tahunMulai) ?: null)
+                        : null,
                 ];
                 foreach (['08','09','10','11','12','01','02','03','04','05','06'] as $b) {
                     $data['bulan_' . $b] = false;
@@ -1811,100 +1873,168 @@ public function buatTagihanBulanAction(): Action
             ->modalWidth('sm')
             ->modalSubmitActionLabel('Buat & Cetak PDF')
             ->fillForm(function (array $arguments): array {
-                $bulan = $arguments['bulan'];
-                $isDu  = empty($bulan);
+                $ctx = $this->buatTagihanBulanContext($arguments);
 
-                $biaya = \App\Models\MasterBiaya::where('tahun', $this->akademikTahunMulai())->first();
+                $data = [
+                    'bulan'   => $ctx['bulan'],
+                    'tahun'   => $ctx['tahun'],
+                    'nominal' => 0,
+                ];
 
-                if (! $isDu) {
-                    $nominalDefault = (float) ($biaya->nominal_spp ?? 0);
-                } elseif (! $this->isNewEntryMatrix()) {
-                    $nominalDefault = (float) ($biaya->nominal_daftar_ulang ?? 0);
+                if ($ctx['cohortMode'] && ! $ctx['isDu'] && ! empty($ctx['groups'])) {
+                    foreach ($ctx['groups'] as $angkatan => $group) {
+                        $data['nominal_angkatan_' . $angkatan] = $group['default'];
+                    }
+                } elseif (! $ctx['isDu']) {
+                    $biaya = MasterBiaya::where('tahun', $this->akademikTahunMulai())->first();
+                    $data['nominal'] = (float) ($biaya->nominal_spp ?? 0);
                 } else {
-                    $nominalDefault = 0;
+                    if ($ctx['cohortMode']) {
+                        $data['nominal'] = $ctx['bulkIsNewEntry']
+                            ? 0
+                            : MasterBiaya::nominalDaftarUlang($ctx['taMulai']);
+                    } else {
+                        $biaya = MasterBiaya::where('tahun', $this->akademikTahunMulai())->first();
+                        $data['nominal'] = $ctx['bulkIsNewEntry']
+                            ? 0
+                            : (float) ($biaya->nominal_daftar_ulang ?? 0);
+                    }
                 }
 
-                return [
-                    'bulan'   => $bulan,
-                    'tahun'   => $arguments['tahun'],
-                    'nominal' => $nominalDefault,
-                ];
+                return $data;
             })
-            ->form([
-                \Filament\Forms\Components\Hidden::make('bulan'),
-                \Filament\Forms\Components\Hidden::make('tahun'),
+            ->form(function (array $arguments): array {
+                $ctx = $this->buatTagihanBulanContext($arguments);
+                $isNewEntryLabel = $ctx['cohortMode'] ? $ctx['bulkIsNewEntry'] : $this->isNewEntryMatrix();
 
-                Placeholder::make('_info')
-                    ->label('Jenis')
-                    ->content(fn (Get $get) => $get('bulan')
-                        ? $this->getBulanLabel($get('bulan')) . ' ' . $get('tahun')
-                        : ($this->isNewEntryMatrix() ? 'Biaya Pendaftaran ' . $get('tahun') : 'Daftar Ulang ' . $get('tahun')))
-                    ->extraAttributes(['class' => '!font-semibold']),
+                $fields = [
+                    \Filament\Forms\Components\Hidden::make('bulan'),
+                    \Filament\Forms\Components\Hidden::make('tahun'),
 
-                Placeholder::make('_kelas')
-                    ->label('Kelas')
-                    ->content(fn () => $this->filterJenisSekolah . ' — ' . $this->filterKelas),
+                    Placeholder::make('_info')
+                        ->label('Jenis')
+                        ->content(fn (Get $get) => $get('bulan')
+                            ? $this->getBulanLabel($get('bulan')) . ' ' . $get('tahun')
+                            : ($isNewEntryLabel ? 'Biaya Pendaftaran ' . $get('tahun') : 'Daftar Ulang ' . $get('tahun')))
+                        ->extraAttributes(['class' => '!font-semibold']),
 
-                TextInput::make('nominal')
-                    ->label(fn (Get $get) => $get('bulan')
-                        ? 'Nominal SPP (Rp)'
-                        : ($this->isNewEntryMatrix() ? 'Nominal Biaya Pendaftaran (Rp)' : 'Nominal Daftar Ulang (Rp)'))
-                    ->numeric()
-                    ->prefix('Rp')
-                    ->required()
-                    ->default(0)
-                    ->helperText('Default dari menu Biaya & Rekening — boleh diubah.'),
-            ])
-            ->action(function (array $data): void {
-                $bulan   = $data['bulan'];
-                $tahun   = $data['tahun'];
-                $nominal = (float) $data['nominal'];
-                $isDu    = empty($bulan);
+                    Placeholder::make('_kelas')
+                        ->label('Kelas')
+                        ->content(fn () => $this->filterJenisSekolah . ' — ' . $this->filterKelas),
+                ];
 
-                if ($nominal <= 0) {
+                if ($ctx['cohortMode'] && ! $ctx['isDu'] && ! empty($ctx['groups'])) {
+                    foreach ($ctx['groups'] as $angkatan => $group) {
+                        $labelAngkatan = $angkatan ? 'Angkatan ' . $angkatan : 'Angkatan belum diisi';
+                        $fields[] = TextInput::make('nominal_angkatan_' . $angkatan)
+                            ->label('Nominal SPP — ' . $labelAngkatan . ' (' . $group['count'] . ' siswa)')
+                            ->numeric()
+                            ->prefix('Rp')
+                            ->required()
+                            ->default(0)
+                            ->helperText('Default dari menu Biaya & Rekening — boleh diubah.');
+                    }
+                } else {
+                    $fields[] = TextInput::make('nominal')
+                        ->label(fn (Get $get) => $get('bulan')
+                            ? 'Nominal SPP (Rp)'
+                            : ($isNewEntryLabel ? 'Nominal Biaya Pendaftaran (Rp)' : 'Nominal Daftar Ulang (Rp)'))
+                        ->numeric()
+                        ->prefix('Rp')
+                        ->required()
+                        ->default(0)
+                        ->helperText('Default dari menu Biaya & Rekening — boleh diubah.');
+                }
+
+                return $fields;
+            })
+            ->action(function (array $data, array $arguments): void {
+                $ctx         = $this->buatTagihanBulanContext($arguments);
+                $bulan       = $ctx['bulan'];
+                $tahun       = $ctx['tahun'];
+                $isDu        = $ctx['isDu'];
+                $taMulai     = $ctx['taMulai'];
+                $cohortMode  = $ctx['cohortMode'];
+                $students    = $ctx['students'];
+                $angkatanMap = $ctx['angkatanMap'];
+
+                if ($students->isEmpty()) {
+                    Notification::make()->title('Tidak ada siswa aktif di kelas ini')->warning()->send();
+                    return;
+                }
+
+                $sppJenisId = JenisPembayaran::whereRaw('LOWER(nama) = ?', ['spp'])->value('id');
+                $duJenisId  = JenisPembayaran::whereRaw('LOWER(nama) = ?', ['daftar ulang'])->value('id');
+
+                $targetJenis   = [];
+                $targetNominal = [];
+                $invalid       = false;
+
+                if ($cohortMode && ! $isDu) {
+                    foreach ($students as $s) {
+                        $angkatan = $angkatanMap[$s->id] ?? null;
+                        $nominal  = (float) ($data['nominal_angkatan_' . ($angkatan ?? 0)] ?? 0);
+                        if ($nominal <= 0) {
+                            $invalid = true;
+                        }
+                        $targetJenis[$s->id]   = $sppJenisId;
+                        $targetNominal[$s->id] = $nominal;
+                    }
+                } else {
+                    $nominal = (float) ($data['nominal'] ?? 0);
+                    if ($nominal <= 0) {
+                        $invalid = true;
+                    }
+
+                    if ($cohortMode && $isDu) {
+                        foreach ($students as $s) {
+                            $angkatan = $angkatanMap[$s->id] ?? null;
+                            $isNew    = $angkatan !== null && $angkatan === $taMulai;
+                            $targetJenis[$s->id]   = $isNew ? 1 : $duJenisId;
+                            $targetNominal[$s->id] = $nominal;
+                        }
+                    } else {
+                        $isNewEntry = $this->isNewEntryMatrix();
+                        $jenisNama  = $isDu ? ($isNewEntry ? 'daftar masuk' : 'daftar ulang') : 'spp';
+                        $jenisId    = JenisPembayaran::whereRaw('LOWER(nama) = ?', [$jenisNama])->value('id');
+                        foreach ($students as $s) {
+                            $targetJenis[$s->id]   = $jenisId;
+                            $targetNominal[$s->id] = $nominal;
+                        }
+                    }
+                }
+
+                if ($invalid) {
                     Notification::make()->title('Nominal tidak valid')->danger()->send();
                     $this->halt();
                     return;
                 }
 
-                $isNewEntry = $this->isNewEntryMatrix();
+                $studentIds = $students->pluck('id');
+                $jenisIds   = array_values(array_unique(array_filter(array_values($targetJenis))));
 
-                $jenisNama = $isDu ? ($isNewEntry ? 'daftar masuk' : 'daftar ulang') : 'spp';
-                $jenisId   = JenisPembayaran::whereRaw('LOWER(nama) = ?', [$jenisNama])->value('id');
-
-                $siswaIds = Siswa::where('status_aktif', true)
-                    ->whereHas('kelasSaatIni', fn($q) => $q
-                        ->where('jenis_sekolah', $this->filterJenisSekolah)
-                        ->where('kelas', $this->filterKelas))
-                    ->pluck('id');
-
-                if ($isDu && !$isNewEntry) {
-                    $baruIds = Tagihan::where('jenis_pembayaran_id', 1)
-                        ->whereIn('siswa_id', $siswaIds)
-                        ->pluck('siswa_id');
-                    $siswaIds = $siswaIds->diff($baruIds);
-                }
-
-                $queryPaid = Pembayaran::whereIn('siswa_id', $siswaIds)
-                    ->where('jenis_pembayaran_id', $jenisId);
+                $paidQuery = Pembayaran::whereIn('siswa_id', $studentIds)
+                    ->whereIn('jenis_pembayaran_id', $jenisIds)
+                    ->whereIn('status', ['lunas', 'cicilan']);
                 if ($isDu) {
-                    $queryPaid->where('tahun', $tahun);
+                    $paidQuery->where('tahun', $tahun);
                 } else {
-                    $queryPaid->where('bulan', $bulan)->where('tahun', $tahun);
+                    $paidQuery->where('bulan', $bulan)->where('tahun', $tahun);
                 }
-                $paidIds = $queryPaid->whereIn('status', ['lunas', 'cicilan'])
-                    ->pluck('siswa_id')
-                    ->unique();
+                $paidKeys = $paidQuery->get()
+                    ->map(fn ($p) => $p->siswa_id . '_' . $p->jenis_pembayaran_id)
+                    ->flip();
 
-                $queryExisting = Tagihan::whereIn('siswa_id', $siswaIds)
-                    ->where('jenis_pembayaran_id', $jenisId)
+                $existingQuery = Tagihan::whereIn('siswa_id', $studentIds)
+                    ->whereIn('jenis_pembayaran_id', $jenisIds)
                     ->where('status', 'belum_bayar');
                 if ($isDu) {
-                    $queryExisting->where('tahun', $tahun);
+                    $existingQuery->where('tahun', $tahun);
                 } else {
-                    $queryExisting->where('bulan', $bulan)->where('tahun', $tahun);
+                    $existingQuery->where('bulan', $bulan)->where('tahun', $tahun);
                 }
-                $existingTagihan = $queryExisting->get();
+                $existingTagihan = $existingQuery->get();
+                $existingByKey   = $existingTagihan->groupBy(fn ($t) => $t->siswa_id . '_' . $t->jenis_pembayaran_id);
 
                 // Tagihan existing yang sudah punya pembayaran/cicilan → jangan disentuh (cicilan aman).
                 $tagihanAdaBayar = Pembayaran::whereIn('tagihan_id', $existingTagihan->pluck('id'))
@@ -1912,15 +2042,56 @@ public function buatTagihanBulanAction(): Action
                     ->unique()
                     ->flip();
 
-                // Tagihan lama periode sama yang belum ada cicilan & bukan multi-item → nominalnya di-replace.
-                $replaceTagihans = $existingTagihan->filter(
-                    fn (Tagihan $t) => empty($t->detail) && ! isset($tagihanAdaBayar[$t->id])
-                );
+                $jumlahBaru      = 0;
+                $jumlahGanti     = 0;
+                $nominalTersimpan = [];
 
-                $coveredIds     = $existingTagihan->pluck('siswa_id')->unique();
-                $needTagihanIds = $siswaIds->diff($paidIds)->diff($coveredIds);
+                foreach ($students as $s) {
+                    $sid     = $s->id;
+                    $jenisId = $targetJenis[$sid] ?? null;
+                    $nominal = (float) ($targetNominal[$sid] ?? 0);
+                    if (! $jenisId || $nominal <= 0) {
+                        continue;
+                    }
 
-                if ($needTagihanIds->isEmpty() && $replaceTagihans->isEmpty()) {
+                    $key = $sid . '_' . $jenisId;
+                    if (isset($paidKeys[$key])) {
+                        continue;
+                    }
+
+                    $existing = $existingByKey->get($key);
+                    if ($existing && $existing->isNotEmpty()) {
+                        foreach ($existing as $t) {
+                            if (empty($t->detail) && ! isset($tagihanAdaBayar[$t->id])) {
+                                $sebelum = $t->getAttributes();
+                                $t->update(['nominal_tagihan' => $nominal]);
+                                \App\Models\TagihanLog::catat(
+                                    aksi: 'edit',
+                                    tagihanId: $t->id,
+                                    sebelum: $sebelum,
+                                    sesudah: $t->getAttributes(),
+                                    keterangan: $this->tagihanLogKeterangan($t, 'Replace nominal bulanan'),
+                                );
+                                $jumlahGanti++;
+                                $nominalTersimpan[$nominal] = true;
+                            }
+                        }
+                        continue;
+                    }
+
+                    Tagihan::create([
+                        'siswa_id'            => $sid,
+                        'jenis_pembayaran_id' => $jenisId,
+                        'bulan'               => $isDu ? null : $bulan,
+                        'tahun'               => $tahun,
+                        'nominal_tagihan'     => $nominal,
+                        'status'              => 'belum_bayar',
+                    ]);
+                    $jumlahBaru++;
+                    $nominalTersimpan[$nominal] = true;
+                }
+
+                if ($jumlahBaru === 0 && $jumlahGanti === 0) {
                     Notification::make()
                         ->title('Semua siswa sudah memiliki tagihan')
                         ->warning()
@@ -1928,37 +2099,16 @@ public function buatTagihanBulanAction(): Action
                     return;
                 }
 
-                foreach ($needTagihanIds as $siswaId) {
-                    Tagihan::create([
-                        'siswa_id'            => $siswaId,
-                        'jenis_pembayaran_id' => $jenisId,
-                        'bulan'               => $isDu ? null : $bulan,
-                        'tahun'               => $tahun,
-                        'nominal_tagihan'     => $nominal,
-                        'status'              => 'belum_bayar',
-                    ]);
-                }
-
-                // Update nominal tagihan lama (menggantikan, bukan membuat baris ganda).
-                foreach ($replaceTagihans as $t) {
-                    $sebelum = $t->getAttributes();
-                    $t->update(['nominal_tagihan' => $nominal]);
-                    \App\Models\TagihanLog::catat(
-                        aksi: 'edit',
-                        tagihanId: $t->id,
-                        sebelum: $sebelum,
-                        sesudah: $t->getAttributes(),
-                        keterangan: $this->tagihanLogKeterangan($t, 'Replace nominal bulanan'),
-                    );
-                }
-
                 unset($this->sppMatrixKelas);
 
-                $label       = $isDu
-                    ? ($isNewEntry ? 'Biaya Pendaftaran ' . $tahun : 'Daftar Ulang ' . $tahun)
-                    : $this->getBulanLabel($bulan) . ' ' . $tahun;
-                $jumlahBaru  = count($needTagihanIds);
-                $jumlahGanti = $replaceTagihans->count();
+                $label = ! $isDu
+                    ? $this->getBulanLabel($bulan) . ' ' . $tahun
+                    : (($ctx['bulkIsNewEntry'] ? 'Biaya Pendaftaran ' : 'Daftar Ulang ') . $tahun);
+
+                $nominalUnik = array_keys($nominalTersimpan);
+                $nominalInfo = count($nominalUnik) === 1
+                    ? 'Rp ' . number_format($nominalUnik[0], 0, ',', '.')
+                    : count($nominalUnik) . ' tarif angkatan';
 
                 $rincian = [];
                 if ($jumlahBaru > 0)  $rincian[] = $jumlahBaru . ' tagihan baru';
@@ -1966,7 +2116,7 @@ public function buatTagihanBulanAction(): Action
 
                 Notification::make()
                     ->title(($jumlahBaru + $jumlahGanti) . ' tagihan diproses ✓')
-                    ->body($label . ' — Rp ' . number_format($nominal, 0, ',', '.') . ' × ' . implode(', ', $rincian))
+                    ->body($label . ' — ' . $nominalInfo . ' × ' . implode(', ', $rincian))
                     ->success()
                     ->actions([
                         \Filament\Notifications\Actions\Action::make('cetak_pdf')
@@ -2057,6 +2207,94 @@ public function buatTagihanBulanAction(): Action
     {
         $now = now();
         return $now->month >= 7 ? $now->year : $now->year - 1;
+    }
+
+    protected function isKelasLulus(string $kelas, string $jenisSekolah): bool
+    {
+        $jenis = strtoupper($jenisSekolah);
+
+        if ($jenis === 'PAUD') {
+            return strtoupper(trim($kelas)) === 'B';
+        }
+
+        $max = match ($jenis) {
+            'SD'  => 6,
+            'SMP' => 3,
+            'DTA' => 4,
+            default => null,
+        };
+
+        if ($max === null) {
+            return false;
+        }
+
+        return preg_match('/^(\d+)/', trim($kelas), $m) === 1 && (int) $m[1] >= $max;
+    }
+
+    protected function angkatanMapFor(\Illuminate\Support\Collection $students): array
+    {
+        $ids = $students->pluck('id')->all();
+
+        $tahunMasuk = SiswaKelasHistory::whereIn('siswa_id', $ids)
+            ->selectRaw('siswa_id, MIN(tahun_mulai) as tahun_mulai')
+            ->groupBy('siswa_id')
+            ->pluck('tahun_mulai', 'siswa_id');
+
+        $map = [];
+        foreach ($students as $s) {
+            $angkatan = $s->angkatan ?: ($tahunMasuk[$s->id] ?? null);
+            $map[$s->id] = $angkatan ? (int) $angkatan : null;
+        }
+
+        return $map;
+    }
+
+    protected function buatTagihanBulanContext(array $arguments): array
+    {
+        $bulan   = (string) ($arguments['bulan'] ?? '');
+        $tahun   = (string) ($arguments['tahun'] ?? $this->matrixTahunAjaranMulai());
+        $isDu    = $bulan === '';
+        $taMulai = $isDu ? (int) $tahun : ((int) $bulan <= 6 ? (int) $tahun - 1 : (int) $tahun);
+        $cohortMode = $taMulai >= MasterBiaya::COHORT_PRICING_START;
+
+        $students = Siswa::where('status_aktif', true)
+            ->whereHas('kelasSaatIni', fn ($q) => $q
+                ->where('jenis_sekolah', $this->filterJenisSekolah)
+                ->where('kelas', $this->filterKelas))
+            ->orderBy('nama')
+            ->get();
+
+        $isNewEntryMatrix = $this->isNewEntryMatrix();
+
+        if (! $cohortMode && $isDu && ! $isNewEntryMatrix) {
+            $baruIds = Tagihan::where('jenis_pembayaran_id', 1)
+                ->whereIn('siswa_id', $students->pluck('id'))
+                ->whereIn('tahun', [(string) $taMulai, (string) ($taMulai + 1)])
+                ->pluck('siswa_id')
+                ->flip();
+            $students = $students->reject(fn ($s) => isset($baruIds[$s->id]))->values();
+        }
+
+        $angkatanMap = $this->angkatanMapFor($students);
+
+        $bulkIsNewEntry = $cohortMode
+            ? ($students->isNotEmpty() && $students->every(fn ($s) => ($angkatanMap[$s->id] ?? null) === $taMulai))
+            : $isNewEntryMatrix;
+
+        $groups = [];
+        if ($cohortMode && ! $isDu) {
+            foreach ($students->groupBy(fn ($s) => $angkatanMap[$s->id] ?? 0) as $angkatan => $items) {
+                $groups[(int) $angkatan] = [
+                    'count'   => $items->count(),
+                    'default' => MasterBiaya::nominalSppAngkatan($angkatan ?: null),
+                ];
+            }
+        }
+
+        return compact(
+            'bulan', 'tahun', 'isDu', 'taMulai', 'cohortMode',
+            'students', 'angkatanMap', 'bulkIsNewEntry', 'groups',
+        );
     }
 
     protected function isNewEntryMatrix(): bool
@@ -2154,6 +2392,15 @@ public function buatTagihanBulanAction(): Action
             '07' => 'Juli',    '08' => 'Agustus',   '09' => 'September',
             '10' => 'Oktober', '11' => 'November',  '12' => 'Desember',
         ][$bulan] ?? $bulan;
+    }
+
+    public function labelBulanPembayaran($bulan, ?string $jenisNama, string $kosong = '-'): string
+    {
+        if ($bulan) {
+            return $this->getBulanLabel((string) $bulan);
+        }
+
+        return $this->isDaftarUlangByJenis($jenisNama) ? 'Juli' : $kosong;
     }
 
     protected function rangeBulan(string $dari, string $sampai, int $tahunMulai): array

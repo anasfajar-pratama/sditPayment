@@ -293,28 +293,17 @@
                     <th class="center" style="width:30px;">No</th>
                     <th style="width:75px;">Tanggal</th>
                     <th>Uraian</th>
-                    <th style="width:115px;">Akun</th>
-                    <th style="width:105px;">Rekening Tujuan</th>
-                    <th style="width:95px;">Sub Kategori</th>
-                    <th class="right" style="width:90px;">Debit</th>
-                    <th class="right" style="width:90px;">Kredit</th>
-                    <th class="right" style="width:105px;">Saldo</th>
+                    <th class="right" style="width:120px;">Debit</th>
+                    <th class="right" style="width:120px;">Kredit</th>
+                    <th class="right" style="width:130px;">Saldo</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach ($entries as $i => $e)
-                    <tr class="{{ $e['source'] === 'pembayaran' ? 'row-pembayaran' : '' }}">
+                    <tr>
                         <td class="center">{{ $i + 1 }}</td>
                         <td class="tanggal">{{ $e['tanggal'] }}</td>
-                        <td>
-                            @if ($e['source'] === 'pembayaran')
-                                <span class="badge-siswa">Siswa</span>
-                            @endif
-                            {{ $e['uraian'] }}
-                        </td>
-                        <td class="akun">{{ $e['akun'] }}</td>
-                        <td class="rekening">{{ $e['rekening_tujuan'] ?: '—' }}</td>
-                        <td class="sub">{{ $e['sub_kategori'] ?: '—' }}</td>
+                        <td>{{ $e['uraian'] }}</td>
                         <td class="right {{ $e['debit'] ? 'debit' : 'muted' }}">
                             {{ $e['debit'] ? number_format($e['debit'], 0, ',', '.') : '—' }}
                         </td>
@@ -327,8 +316,8 @@
             </tbody>
             <tfoot>
                 <tr>
-                    <td colspan="6" style="font-size:10px;color:#6b7280;">
-                        {{ count($entries) }} transaksi
+                    <td colspan="3" style="font-size:10px;color:#6b7280;">
+                        {{ count($entries) }} hari
                     </td>
                     <td class="right debit-total">
                         Rp {{ number_format($totalDebit, 0, ',', '.') }}

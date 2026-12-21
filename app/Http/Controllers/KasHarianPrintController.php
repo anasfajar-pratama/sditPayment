@@ -51,16 +51,13 @@ class KasHarianPrintController extends Controller
                 $no++,
                 $entry['tanggal'],
                 $entry['uraian'],
-                $entry['akun'] ?? '',
-                $entry['rekening_tujuan'] ?: '',
-                $entry['sub_kategori'] ?: '',
                 (float) ($entry['debit'] ?? 0),
                 (float) ($entry['kredit'] ?? 0),
                 (float) $entry['saldo'],
             ];
         }
 
-        $headers = ['No', 'Tanggal', 'Uraian', 'Akun', 'Rekening Tujuan', 'Sub Kategori', 'Debit', 'Kredit', 'Saldo'];
+        $headers = ['No', 'Tanggal', 'Uraian', 'Debit', 'Kredit', 'Saldo'];
 
         return $this->streamCsv(
             'kas-gabungan-'.$report['dari'].'-to-'.$report['sampai'].'.csv',
@@ -99,30 +96,20 @@ class KasHarianPrintController extends Controller
             ->orderBy('id')
             ->get();
 
-        $saldo = 0;
         $entries = [];
         $totalDebit = 0.0;
         $totalKredit = 0.0;
 
-        foreach ($rows as $row) {
-            $debit = (float) ($row->debit ?? 0);
-            $kredit = (float) ($row->kredit ?? 0);
-
-            $saldo += $debit;
-            $saldo -= $kredit;
-            $totalDebit += $debit;
-            $totalKredit += $kredit;
+        foreach (KasHarian::ringkasanHarian($rows) as $day) {
+            $totalDebit += $day['debit'];
+            $totalKredit += $day['kredit'];
 
             $entries[] = [
-                'tanggal' => $row->tanggal->format('d M Y'),
-                'uraian' => $row->uraian,
-                'akun' => $row->akun?->nama_akun ?? '—',
-                'rekening_tujuan' => $row->rekening_tujuan,
-                'sub_kategori' => $row->sub_kategori,
-                'debit' => $row->debit,
-                'kredit' => $row->kredit,
-                'saldo' => $saldo,
-                'source' => $row->source,
+                'tanggal' => $day['tanggal']->format('d M Y'),
+                'uraian' => $day['uraian'],
+                'debit' => $day['debit'],
+                'kredit' => $day['kredit'],
+                'saldo' => $day['saldo'],
             ];
         }
 

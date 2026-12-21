@@ -215,7 +215,7 @@
                     Kas Gabungan &mdash; {{ $this->judulPeriode }}
                 </h2>
                 <span style="font-size:0.75rem;color:#9ca3af;">
-                    {{ count($this->entries) }} transaksi
+                    {{ count($this->entries) }} hari
                 </span>
             </div>
 
@@ -237,40 +237,22 @@
                                            width:6rem;white-space:nowrap;">Tanggal</th>
                                 <th style="padding:0.75rem 1rem;text-align:left;font-size:0.7rem;
                                            font-weight:600;letter-spacing:0.05em;text-transform:uppercase;">Uraian</th>
-                                <th style="padding:0.75rem 1rem;text-align:left;font-size:0.7rem;
-                                           font-weight:600;letter-spacing:0.05em;text-transform:uppercase;
-                                           width:10rem;">Akun</th>
-                                <th style="padding:0.75rem 1rem;text-align:left;font-size:0.7rem;
-                                           font-weight:600;letter-spacing:0.05em;text-transform:uppercase;
-                                           width:10rem;">Rekening Tujuan</th>
-                                <th style="padding:0.75rem 1rem;text-align:left;font-size:0.7rem;
-                                           font-weight:600;letter-spacing:0.05em;text-transform:uppercase;
-                                           width:9rem;">Sub Kategori</th>
                                 <th style="padding:0.75rem 1rem;text-align:right;font-size:0.7rem;
                                            font-weight:600;letter-spacing:0.05em;text-transform:uppercase;
-                                           width:8rem;">Debit</th>
+                                           width:9rem;">Debit</th>
                                 <th style="padding:0.75rem 1rem;text-align:right;font-size:0.7rem;
                                            font-weight:600;letter-spacing:0.05em;text-transform:uppercase;
-                                           width:8rem;">Kredit</th>
+                                           width:9rem;">Kredit</th>
                                 <th style="padding:0.75rem 1rem;text-align:right;font-size:0.7rem;
                                            font-weight:600;letter-spacing:0.05em;text-transform:uppercase;
-                                           width:9rem;">Saldo</th>
-                                <th style="padding:0.75rem 1rem;text-align:center;font-size:0.7rem;
-                                           font-weight:600;letter-spacing:0.05em;text-transform:uppercase;
-                                           width:3rem;">Bukti</th>
-                                <th style="padding:0.75rem 1rem;text-align:center;font-size:0.7rem;
-                                           font-weight:600;letter-spacing:0.05em;text-transform:uppercase;
-                                           width:4rem;">Aksi</th>
+                                           width:10rem;">Saldo</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach ($this->entries as $i => $e)
-                                @php $isPembayaran = $e['source'] === 'pembayaran'; @endphp
-<tr style="border-bottom:1px solid #e5e7eb;
-                                   {{ $isPembayaran ? 'background:#fefce8;' : 'background:#fff;' }}"
+                                <tr style="border-bottom:1px solid #e5e7eb;background:#fff;"
                                     onmouseover="this.style.background='#f9fafb'"
-                                    onmouseout="this.style.background='{{ $isPembayaran ? '#fefce8' : '#fff' }}'">
-
+                                    onmouseout="this.style.background='#fff'">
                                     <td style="padding:0.75rem 1rem;text-align:center;
                                                color:#9ca3af;font-size:0.75rem;">
                                         {{ $i + 1 }}
@@ -280,25 +262,7 @@
                                         {{ $e['tanggal'] }}
                                     </td>
                                     <td style="padding:0.75rem 1rem;color:#1f2937;">
-                                        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
-                                            @if ($isPembayaran)
-                                                <span style="font-size:0.7rem;background:#dbeafe;color:#1d4ed8;
-                                                             border-radius:0.25rem;padding:0.15rem 0.4rem;
-                                                             font-weight:600;white-space:nowrap;flex-shrink:0;">
-                                                    Siswa
-                                                </span>
-                                            @endif
-                                            <span>{{ $e['uraian'] }}</span>
-                                        </div>
-                                    </td>
-                                    <td style="padding:0.75rem 1rem;color:#9ca3af;font-size:0.75rem;">
-                                        {{ $e['akun'] ?? '—' }}
-                                    </td>
-                                    <td style="padding:0.75rem 1rem;color:#6b7280;font-size:0.75rem;">
-                                        {{ $e['rekening_tujuan'] ?? '—' }}
-                                    </td>
-                                    <td style="padding:0.75rem 1rem;color:#6b7280;font-size:0.75rem;">
-                                        {{ $e['sub_kategori'] ?? '—' }}
+                                        {{ $e['uraian'] }}
                                     </td>
                                     <td style="padding:0.75rem 1rem;text-align:right;font-weight:600;
                                                color:#15803d;font-variant-numeric:tabular-nums;">
@@ -319,49 +283,6 @@
                                     <td style="padding:0.75rem 1rem;text-align:right;font-weight:700;
                                                color:#111827;font-variant-numeric:tabular-nums;">
                                         {{ number_format($e['saldo'], 0, ',', '.') }}
-                                    </td>
-                                    <td style="padding:0.75rem 1rem;text-align:center;">
-                                        @php $buktiUrl = $e['bukti_url'] ?? $e['source_bukti_url']; @endphp
-                                        @if ($buktiUrl)
-                                            <button type="button"
-                                                x-data
-                                                x-on:click="
-                                                    $nextTick(() => {
-                                                        $dispatch('open-bukti-kas', { url: '{{ $buktiUrl }}' });
-                                                    });
-                                                "
-                                                class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-200 transition cursor-pointer">
-                                                <x-heroicon-o-eye class="w-4 h-4" />
-                                            </button>
-                                        @else
-                                            <span style="color:#d1d5db;">—</span>
-                                        @endif
-                                    </td>
-                                    <td style="padding:0.75rem 0.5rem;text-align:center;">
-                                        @if ($e['source'] === 'manual')
-                                            <div style="display:flex;align-items:center;gap:0.25rem;justify-content:center;">
-                                                {{-- Tombol Edit --}}
-                                                <button
-                                                    wire:click="mountAction('editKas', { id: {{ $e['id'] }} })"
-                                                    style="background:none;border:none;cursor:pointer;
-                                                           color:#d1d5db;padding:0.25rem;border-radius:0.25rem;"
-                                                    onmouseover="this.style.color='#2563eb';this.style.background='#eff6ff'"
-                                                    onmouseout="this.style.color='#d1d5db';this.style.background='none'"
-                                                    title="Edit">
-                                                    <x-heroicon-o-pencil-square style="width:1rem;height:1rem;" />
-                                                </button>
-                                                {{-- Tombol Hapus --}}
-                                                <button
-                                                    wire:click="mountAction('deleteKas', { id: {{ $e['id'] }} })"
-                                                    style="background:none;border:none;cursor:pointer;
-                                                           color:#d1d5db;padding:0.25rem;border-radius:0.25rem;"
-                                                    onmouseover="this.style.color='#ef4444';this.style.background='#fff1f2'"
-                                                    onmouseout="this.style.color='#d1d5db';this.style.background='none'"
-                                                    title="Hapus">
-                                                    <x-heroicon-o-trash style="width:1rem;height:1rem;" />
-                                                </button>
-                                            </div>
-                                        @endif
                                     </td>
                                 </tr>
                             @endforeach

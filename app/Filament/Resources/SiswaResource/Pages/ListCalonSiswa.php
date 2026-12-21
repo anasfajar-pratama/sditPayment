@@ -245,6 +245,21 @@ class ListCalonSiswa extends ListRecords
                 ->modalDescription('Pilih jenjang, lalu tentukan kelas tujuan untuk setiap calon siswa yang sudah membayar biaya masuk (lunas atau sebagian). Calon yang kelasnya dikosongkan akan tetap berada di antrean calon.')
                 ->modalWidth('3xl')
                 ->form([
+                    Select::make('tahun_ajaran_masuk')
+                        ->label('Tahun Ajaran Masuk')
+                        ->options(function (): array {
+                            $start = (int) explode('/', $this->getTahunAjaranBerjalan())[0];
+
+                            return [
+                                $start     => $start . '/' . ($start + 1),
+                                $start + 1 => ($start + 1) . '/' . ($start + 2),
+                            ];
+                        })
+                        ->default(fn () => $this->getTahunAjaranBerjalan())
+                        ->required()
+                        ->native(false)
+                        ->helperText('Tahun ajaran saat siswa mulai bersekolah — menentukan angkatan tarif SPP.'),
+
                     Select::make('calon_jenis')
                         ->label('Jenjang')
                         ->options(fn () => $this->getCalonJenjangOptions())
@@ -301,7 +316,10 @@ class ListCalonSiswa extends ListRecords
                         ->reorderable(false),
                 ])
                 ->action(function (array $data): void {
-                    $this->prosesCalonItems($data['calon_items'] ?? []);
+                    $this->prosesCalonItems(
+                        $data['calon_items'] ?? [],
+                        $data['tahun_ajaran_masuk'] ?? null,
+                    );
                 }),
 
             CreateAction::make()->label('Tambah Calon Siswa'),
@@ -333,14 +351,14 @@ class ListCalonSiswa extends ListRecords
         return array_filter($all, fn ($key) => str_starts_with($key, $prefix), ARRAY_FILTER_USE_KEY);
     }
 
-    protected function prosesCalonItems(array $items): void
+    protected function prosesCalonItems(array $items, ?string $tahunAjaran = null): void
     {
         if (empty($items)) {
             Notification::make()->title('Tidak ada data calon siswa')->danger()->send();
             return;
         }
 
-        $tahunAjaran = $this->getTahunAjaranBerjalan();
+        $tahunAjaran = $tahunAjaran ?: $this->getTahunAjaranBerjalan();
         $parts       = explode('/', $tahunAjaran);
         $tahunMulai  = (int) ($parts[0] ?? now()->year);
         $jenisMap    = ['sd' => 'SD', 'smp' => 'SMP', 'dta' => 'DTA', 'paud' => 'PAUD', 'tk' => 'PAUD'];
@@ -362,7 +380,10 @@ class ListCalonSiswa extends ListRecords
                 || ($jenisSekolah === 'SD'  && str_starts_with($kelas, '1'))
                 || ($jenisSekolah === 'SMP' && str_starts_with($kelas, '7'));
 
-            $siswa->update(['is_calon' => false]);
+            $siswa->update([
+                'is_calon' => false,
+                'angkatan' => $siswa->angkatan ?: $tahunMulai,
+            ]);
 
             SiswaKelasHistory::create([
                 'siswa_id'      => $siswa->id,

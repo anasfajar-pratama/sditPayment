@@ -218,7 +218,7 @@
                                             <span class="ml-1 rounded-full bg-blue-100 text-blue-700 text-xs px-2 py-0.5">Bisa Cicil</span>
                                         @endif
                                     </td>
-                                    <td class="py-3 pr-4">{{ $tagihan->bulan ? $this->getBulanLabel($tagihan->bulan) : '-' }}</td>
+                                    <td class="py-3 pr-4">{{ $this->labelBulanPembayaran($tagihan->bulan, $tagihan->jenisPembayaran?->nama) }}</td>
                                     <td class="py-3 pr-4">{{ $tagihan->tahun }}</td>
                                     <td class="py-3 pr-4 text-right font-semibold whitespace-nowrap">
                                         Rp {{ number_format($tagihan->nominal_tagihan, 0, ',', '.') }}
@@ -301,7 +301,7 @@
                             @foreach ($this->history as $bayar)
                                 <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
                                     <td class="py-2.5 pr-4 font-medium">{{ $bayar->jenisPembayaran->nama }}</td>
-                                    <td class="py-2.5 pr-4">{{ $bayar->bulan ? $this->getBulanLabel($bayar->bulan) : '-' }}</td>
+                                    <td class="py-2.5 pr-4">{{ $this->labelBulanPembayaran($bayar->bulan, $bayar->jenisPembayaran?->nama) }}</td>
                                     <td class="py-2.5 pr-4">{{ $bayar->tahun }}</td>
                                     <td class="py-2.5 pr-4 text-right font-medium whitespace-nowrap">
                                         Rp {{ number_format($bayar->nominal, 0, ',', '.') }}
@@ -461,6 +461,7 @@
 
         {{-- ══ PER KELAS ═══════════════════════════════════════════════════════ --}}
         @if ($viewMode === 'kelas')
+        @php $tahunMatrix = $this->matrixTahunAjaranMulai(); @endphp
 
         {{-- Filter Bar --}}
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem;">
@@ -495,14 +496,26 @@
 
             @if ($filterJenisSekolah && $filterKelas)
                 @php
-                    $tahunMulai  = $this->akademikTahunMulai();
-                    $tahunAkhir  = $tahunMulai + 1;
+                    $akademikMulai = $this->akademikTahunMulai();
+                    $tahunOptions = [
+                        $akademikMulai     => 'T.A. ' . $akademikMulai . '/' . ($akademikMulai + 1),
+                        $akademikMulai + 1 => 'T.A. ' . ($akademikMulai + 1) . '/' . ($akademikMulai + 2),
+                    ];
                 @endphp
-                <div style="display:inline-flex;align-items:center;gap:0.4rem;padding:0.45rem 0.875rem;
-                            border-radius:0.5rem;background:#eff6ff;border:1px solid #bfdbfe;
-                            font-size:0.8rem;color:#1d4ed8;font-weight:600;">
-                    <x-heroicon-o-calendar style="width:0.9rem;height:0.9rem;" />
-                    T.A. {{ $tahunMulai }}/{{ $tahunAkhir }}
+                <div style="display:inline-flex;align-items:center;border-radius:0.5rem;border:1px solid #bfdbfe;
+                            background:#eff6ff;overflow:hidden;">
+                    <span style="display:inline-flex;align-items:center;gap:0.4rem;padding:0.45rem 0.75rem;
+                                 font-size:0.8rem;color:#1d4ed8;font-weight:600;border-right:1px solid #bfdbfe;white-space:nowrap;">
+                        <x-heroicon-o-calendar style="width:0.9rem;height:0.9rem;" />
+                        Tahun Ajaran
+                    </span>
+                    <select wire:model.live="matrixTahunMulai"
+                        style="border:0;background:transparent;padding:0.45rem 0.75rem;font-size:0.8rem;
+                               color:#1d4ed8;font-weight:600;outline:none;cursor:pointer;">
+                        @foreach ($tahunOptions as $value => $label)
+                            <option value="{{ $value }}" @selected((int) $tahunMatrix === (int) $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </div>
             @endif
         </div>
@@ -528,7 +541,7 @@
                     Laporan SPP — {{ $filterJenisSekolah }} Kelas {{ $filterKelas }}
                 </h2>
                 <p style="font-size:0.75rem;color:#9ca3af;margin:0.2rem 0 0;">
-                    T.A. {{ $this->akademikTahunMulai() }}/{{ $this->akademikTahunMulai() + 1 }}
+                    T.A. {{ $tahunMatrix }}/{{ $tahunMatrix + 1 }}
                     · {{ count($matrix['rows']) }} siswa
                 </p>
             </div>
@@ -628,7 +641,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @php $tahunMulai = $this->akademikTahunMulai(); @endphp
+                        @php $tahunMulai = $tahunMatrix; @endphp
                         @foreach ($matrix['rows'] as $row)
                             <tr style="border-bottom:1px solid #f1f5f9;"
                                 onmouseover="this.style.background='#f8fafc'"
@@ -762,7 +775,7 @@
                                 {{-- ── Aksi column ── --}}
                                 <td style="padding:0.4rem 0.4rem;text-align:center;border-left:1px solid #e5e7eb;vertical-align:middle;">
                                     @if ($row['has_unpaid'])
-                                        <button wire:click="mountAction('buatTagihan', { siswa_id: {{ $row['siswa_id'] }} })"
+                                        <button wire:click="mountAction('buatTagihan', { siswa_id: {{ $row['siswa_id'] }}, tahun: '{{ $tahunMatrix }}' })"
                                             style="font-size:0.6rem;background:#1f2937;color:#fff;border:none;
                                                    border-radius:0.25rem;padding:0.2rem 0.4rem;cursor:pointer;display:block;margin:0 auto 0.25rem;white-space:nowrap;"
                                             onmouseover="this.style.background='#111827'"
