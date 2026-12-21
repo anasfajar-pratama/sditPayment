@@ -97,13 +97,10 @@ class KasHarianPrintController extends Controller
             ->get();
 
         $entries = [];
-        $totalDebit = 0.0;
-        $totalKredit = 0.0;
+        $totalDebit = (float) $rows->sum(fn ($row) => (float) ($row->debit ?? 0));
+        $totalKredit = (float) $rows->sum(fn ($row) => (float) ($row->kredit ?? 0));
 
         foreach (KasHarian::ringkasanHarian($rows) as $item) {
-            $totalDebit += $item['debit'];
-            $totalKredit += $item['kredit'];
-
             $entries[] = [
                 'tanggal' => $item['tanggal']->format('d M Y'),
                 'uraian' => $item['uraian'],

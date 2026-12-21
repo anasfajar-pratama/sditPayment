@@ -303,8 +303,8 @@ class KasHarian extends Model
                     'tanggal_raw' => $key,
                     'tipe'        => 'setoran',
                     'uraian'      => 'SETORAN KAS HARIAN ADMIN ' . $tanggal->day . ' ' . $namaBulan . ' ' . $tanggal->year,
-                    'debit'       => $day['setoran_debit'],
-                    'kredit'      => $day['setoran_kredit'],
+                    'debit'       => $saldoSetoran > 0 ? $saldoSetoran : 0.0,
+                    'kredit'      => $saldoSetoran < 0 ? abs($saldoSetoran) : 0.0,
                     'saldo'       => $saldoSetoran,
                 ];
             }
