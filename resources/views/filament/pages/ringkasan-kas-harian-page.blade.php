@@ -18,15 +18,28 @@
             </span>
         </div>
 
-        <div style="display:flex;align-items:center;gap:0.75rem;">
-            <a href="{{ route('export.ringkasan', ['start' => $filterStart, 'end' => $filterEnd, 'tab' => $activeTab]) }}"
-                style="display:inline-flex;align-items:center;gap:0.5rem;background:#059669;color:#fff;border-radius:0.5rem;padding:0.5rem 1rem;font-size:0.8rem;font-weight:600;text-decoration:none;border:none;cursor:pointer;">
-                <span style="font-size:1rem;">⬇</span> Export CSV
-            </a>
-            <a href="{{ route('kas-ringkasan.pdf', ['start' => $filterStart, 'end' => $filterEnd]) }}" target="_blank"
-                style="display:inline-flex;align-items:center;gap:0.5rem;background:#ef4444;color:#fff;border-radius:0.5rem;padding:0.5rem 1rem;font-size:0.8rem;font-weight:600;text-decoration:none;border:none;cursor:pointer;">
-                <span style="font-size:1rem;">📄</span> Cetak PDF
-            </a>
+        <div x-data="{ open: false }" style="position:relative;">
+            <button type="button" x-on:click="open = ! open"
+                style="display:inline-flex;align-items:center;gap:0.5rem;background:#1f2937;color:#fff;border-radius:0.5rem;padding:0.5rem 1rem;font-size:0.8rem;font-weight:600;border:none;cursor:pointer;">
+                <span style="font-size:1rem;">🖨</span> Cetak
+                <span style="font-size:0.7rem;">▾</span>
+            </button>
+
+            <div x-show="open" x-cloak x-on:click.outside="open = false"
+                style="position:absolute;right:0;top:calc(100% + 0.35rem);min-width:11rem;background:#fff;border:1px solid #e5e7eb;border-radius:0.5rem;box-shadow:0 10px 25px rgba(0,0,0,0.12);z-index:30;overflow:hidden;">
+                <a href="{{ route('export.ringkasan', ['start' => $filterStart, 'end' => $filterEnd, 'tab' => $activeTab]) }}"
+                    style="display:flex;align-items:center;gap:0.5rem;padding:0.6rem 0.9rem;font-size:0.8rem;font-weight:600;color:#047857;text-decoration:none;">
+                    <span style="font-size:0.95rem;">⬇</span> Export CSV
+                </a>
+                <a href="{{ route('export.ringkasan.excel', ['start' => $filterStart, 'end' => $filterEnd, 'tab' => $activeTab]) }}"
+                    style="display:flex;align-items:center;gap:0.5rem;padding:0.6rem 0.9rem;font-size:0.8rem;font-weight:600;color:#047857;text-decoration:none;border-top:1px solid #f3f4f6;">
+                    <span style="font-size:0.95rem;">📊</span> Export Excel
+                </a>
+                <a href="{{ route('kas-ringkasan.pdf', ['start' => $filterStart, 'end' => $filterEnd]) }}" target="_blank"
+                    style="display:flex;align-items:center;gap:0.5rem;padding:0.6rem 0.9rem;font-size:0.8rem;font-weight:600;color:#dc2626;text-decoration:none;border-top:1px solid #f3f4f6;">
+                    <span style="font-size:0.95rem;">📄</span> Cetak PDF
+                </a>
+            </div>
         </div>
     </div>
 
@@ -149,10 +162,8 @@
                             @if(in_array($activeTab, array_merge(['transfer'], $combinedTabs)))
                                 <th style="padding:0.65rem 1rem;text-align:left;width:9rem;font-size:0.7rem;font-weight:600;letter-spacing:0.05em;">REKENING TUJUAN</th>
                             @endif
-                            @if(in_array($activeTab, array_merge(['kashariini'], $combinedTabs)))
-                                <th style="padding:0.65rem 1rem;text-align:center;width:5.5rem;font-size:0.7rem;font-weight:600;letter-spacing:0.05em;">TIPE</th>
-                            @endif
-                            <th style="padding:0.65rem 1rem;text-align:right;width:10rem;font-size:0.7rem;font-weight:600;letter-spacing:0.05em;">JUMLAH</th>
+                            <th style="padding:0.65rem 1rem;text-align:right;width:9rem;font-size:0.7rem;font-weight:600;letter-spacing:0.05em;">DEBIT</th>
+                            <th style="padding:0.65rem 1rem;text-align:right;width:9rem;font-size:0.7rem;font-weight:600;letter-spacing:0.05em;">KREDIT</th>
                             @if(in_array($activeTab, array_merge(['kashariini'], $combinedTabs)))
                                 <th style="padding:0.65rem 1rem;text-align:right;width:10rem;font-size:0.7rem;font-weight:600;letter-spacing:0.05em;background:#374151;">SALDO</th>
                             @endif
@@ -177,16 +188,19 @@
                                         {{ $row['rekening'] }}{{ $row['pengirim'] ? ' (' . $row['pengirim'] . ')' : '' }}
                                     </td>
                                 @endif
-                                @if(in_array($activeTab, array_merge(['kashariini'], $combinedTabs)))
-                                    <td style="padding:0.6rem 1rem;text-align:center;font-size:0.75rem;font-weight:700;">
-                                        <span style="display:inline-block;padding:0.15rem 0.6rem;border-radius:9999px;font-size:0.7rem;
-                                            {{ $row['tipe'] === 'Masuk' ? 'background:#ecfdf5;color:#047857;' : 'background:#fef2f2;color:#b91c1c;' }}">
-                                            {{ $row['tipe'] }}
-                                        </span>
-                                    </td>
-                                @endif
-                                <td style="padding:0.6rem 1rem;text-align:right;font-weight:600;color:{{ $row['tipe'] === 'Keluar' ? '#dc2626' : '#047857' }};font-variant-numeric:tabular-nums;">
-                                    {{ number_format($row['jumlah'], 0, ',', '.') }}
+                                <td style="padding:0.6rem 1rem;text-align:right;font-weight:600;color:#047857;font-variant-numeric:tabular-nums;">
+                                    @if($row['debit'] > 0)
+                                        {{ number_format($row['debit'], 0, ',', '.') }}
+                                    @else
+                                        <span style="color:#d1d5db;">—</span>
+                                    @endif
+                                </td>
+                                <td style="padding:0.6rem 1rem;text-align:right;font-weight:600;color:#dc2626;font-variant-numeric:tabular-nums;">
+                                    @if($row['kredit'] > 0)
+                                        {{ number_format($row['kredit'], 0, ',', '.') }}
+                                    @else
+                                        <span style="color:#d1d5db;">—</span>
+                                    @endif
                                 </td>
                                 @if(in_array($activeTab, array_merge(['kashariini'], $combinedTabs)))
                                     <td style="padding:0.6rem 1rem;text-align:right;font-weight:700;color:#1f2937;font-variant-numeric:tabular-nums;background:#f9fafb;">

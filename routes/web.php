@@ -63,6 +63,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/export/ringkasan', [KasRingkasanController::class, 'exportCsv'])
         ->name('export.ringkasan');
 
+    Route::get('/export/ringkasan-excel', [KasRingkasanController::class, 'exportExcel'])
+        ->name('export.ringkasan.excel');
+
     Route::get('/export/kas-harian', [KasHarianPrintController::class, 'exportCsv'])
         ->name('export.kas-harian');
 

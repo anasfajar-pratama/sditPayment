@@ -189,6 +189,8 @@ it('renders RingkasanKasHarianPage dan menghitung transfer/cash/pengeluaran/kas 
     expect($component->get('totalGabungan'))->toBe(525000.0);
     $gabungan = $component->get('entriesGabungan');
     expect(count($gabungan))->toBe(4);
-    expect($gabungan[0]['tipe'])->toBe('Masuk');
+    expect($gabungan[0]['debit'])->toBe(100000.0);
+    expect($gabungan[0]['kredit'])->toBe(0.0);
+    expect(end($gabungan)['kredit'])->toBe(75000.0);
     expect(end($gabungan)['saldo'])->toBe(525000.0);
 });

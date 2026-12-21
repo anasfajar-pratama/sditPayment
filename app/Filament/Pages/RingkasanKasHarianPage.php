@@ -219,12 +219,12 @@ class RingkasanKasHarianPage extends Page
 
             if ($debit > 0 && $isCash) {
                 $saldo += $debit;
-                $entry = $this->mapRow($r, 'kashariini', 'Masuk', $debit, $saldo);
+                $entry = $this->mapRow($r, 'kashariini', $saldo);
                 $entry['no'] = count($entries) + 1;
                 $entries[] = $entry;
             } elseif ($kredit > 0) {
                 $saldo -= $kredit;
-                $entry = $this->mapRow($r, 'kashariini', 'Keluar', $kredit, $saldo);
+                $entry = $this->mapRow($r, 'kashariini', $saldo);
                 $entry['no'] = count($entries) + 1;
                 $entries[] = $entry;
             }
@@ -292,12 +292,12 @@ class RingkasanKasHarianPage extends Page
 
             if ($debit > 0) {
                 $saldo += $debit;
-                $entry = $this->mapRow($r, $mode, 'Masuk', $debit, $saldo);
+                $entry = $this->mapRow($r, $mode, $saldo);
                 $entry['no'] = count($entries) + 1;
                 $entries[] = $entry;
             } elseif ($kredit > 0) {
                 $saldo -= $kredit;
-                $entry = $this->mapRow($r, $mode, 'Keluar', $kredit, $saldo);
+                $entry = $this->mapRow($r, $mode, $saldo);
                 $entry['no'] = count($entries) + 1;
                 $entries[] = $entry;
             }
@@ -316,18 +316,8 @@ class RingkasanKasHarianPage extends Page
         })->values()->all();
     }
 
-    private function mapRow($r, string $mode, string $tipe = null, float $jumlah = 0.0, float $saldo = 0.0): array
+    private function mapRow($r, string $mode, float $saldo = 0.0): array
     {
-        $debit  = (float) ($r->debit  ?? 0);
-        $kredit = (float) ($r->kredit ?? 0);
-
-        $jumlah = match ($mode) {
-            'kredit'      => $kredit,
-            'gabungan',
-            'kashariini'  => $jumlah ?: ($debit > 0 ? $debit : $kredit),
-            default       => $debit,
-        };
-
         return [
             'no'           => 0,
             'tanggal'      => $r->tanggal->format('d-M-y'),
@@ -336,8 +326,8 @@ class RingkasanKasHarianPage extends Page
             'sub_kategori' => $r->sub_kategori,
             'rekening'     => $r->rekening_tujuan,
             'pengirim'     => $r->nama_rekening_pengirim,
-            'tipe'         => $tipe ?: ($mode === 'kredit' ? 'Keluar' : 'Masuk'),
-            'jumlah'       => $jumlah,
+            'debit'        => (float) ($r->debit ?? 0),
+            'kredit'       => (float) ($r->kredit ?? 0),
             'saldo'        => in_array($mode, ['gabungan', 'kashariini', 'non_yayasan', 'yayasan', 'semua']) ? $saldo : null,
             'id'           => $r->id,
             'is_yayasan'   => (bool) $r->is_yayasan,
