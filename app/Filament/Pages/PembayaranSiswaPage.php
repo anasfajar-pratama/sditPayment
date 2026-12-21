@@ -805,8 +805,8 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
                                 : 'Isi nominal potongan jika ada'),
 
                         TextInput::make('no_ref')
-                            ->label('No. Referensi / Transfer')
-                            ->placeholder('Contoh: TRF2025001 — kosongkan jika tunai')
+                            ->label('Keterangan Diskon')
+                            ->placeholder('Contoh: Diskon alumni / karyawan — kosongkan jika tidak ada')
                             ->nullable(),
 
                         Select::make('rekening_tujuan')
@@ -974,8 +974,8 @@ protected static ?string $navigationIcon  = 'heroicon-o-banknotes';
 
                     // ── Fields umum ──
                     TextInput::make('no_ref')
-                        ->label('No. Referensi / Transfer')
-                        ->placeholder('Contoh: TRF2025001 — kosongkan jika tunai')
+                        ->label('Keterangan Diskon')
+                        ->placeholder('Contoh: Diskon alumni / karyawan — kosongkan jika tidak ada')
                         ->nullable(),
 
                     Select::make('rekening_tujuan')
@@ -2140,6 +2140,149 @@ public function buatTagihanBulanAction(): Action
                     ])
                     ->send();
             });
+    }
+
+    // ─── Action: History pembayaran per cell matrix ───────────────────────────
+
+    public function riwayatPembayaranAction(): Action
+    {
+        return Action::make('riwayatPembayaran')
+            ->modalHeading('History Pembayaran')
+            ->modalWidth('3xl')
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Tutup')
+            ->form(function (array $arguments): array {
+                $data = $this->riwayatPembayaranData($arguments);
+
+                return [
+                    Placeholder::make('riwayat_pembayaran')
+                        ->hiddenLabel()
+                        ->content(new \Illuminate\Support\HtmlString(
+                            view('filament.modals.riwayat-pembayaran-siswa', $data)->render()
+                        )),
+                ];
+            });
+    }
+
+    protected function riwayatPembayaranData(array $arguments): array
+    {
+        $siswa       = Siswa::with('kelasSaatIni')->find($arguments['siswa_id'] ?? null);
+        $jenisKey    = $arguments['jenis'] ?? 'spp';
+        $bulan       = $arguments['bulan'] ?? null;
+        $tahun       = (string) ($arguments['tahun'] ?? '');
+        $tagihanId   = $arguments['tagihan_id'] ?? null;
+        $tagihanId   = ($tagihanId === '' || $tagihanId === 'null') ? null : $tagihanId;
+
+        $tagihan = $tagihanId
+            ? Tagihan::with('jenisPembayaran')->find($tagihanId)
+            : null;
+
+        $query = Pembayaran::with('jenisPembayaran')->where('siswa_id', $siswa?->id);
+
+        if ($tagihan) {
+            $query->where('tagihan_id', $tagihan->id);
+        } elseif ($jenisKey === 'spp') {
+            $jenisSppId = JenisPembayaran::whereRaw('LOWER(nama) = ?', ['spp'])->value('id');
+            $query->where('jenis_pembayaran_id', $jenisSppId)
+                ->where('bulan', $bulan)
+                ->where('tahun', $tahun);
+        } elseif ($jenisKey === 'daftar_ulang') {
+            $jenisDuId = JenisPembayaran::whereRaw('LOWER(nama) = ?', ['daftar ulang'])->value('id');
+            $query->where('jenis_pembayaran_id', $jenisDuId)
+                ->where('tahun', $tahun);
+        } elseif ($jenisKey === 'daftar_masuk') {
+            $query->where('jenis_pembayaran_id', 1);
+        }
+
+        $payments = $query->orderBy('tanggal_bayar')->orderBy('id')->get();
+
+        if (! $tagihan) {
+            $linkedTagihanId = $payments->pluck('tagihan_id')->filter()->first();
+            if ($linkedTagihanId) {
+                $tagihan = Tagihan::with('jenisPembayaran')->find($linkedTagihanId);
+            }
+        }
+
+        $totalTerbayar = (float) $payments->sum('nominal');
+        $totalPotongan = (float) $payments->sum(fn ($p) => (float) ($p->potongan ?? 0));
+
+        if ($tagihan) {
+            $detailItems = $tagihan->detail ?? [];
+            $totalTagihan = count($detailItems) > 0
+                ? (float) collect($detailItems)->sum(fn ($item) => (float) ($item['nominal'] ?? 0))
+                : ($tagihan->status === 'lunas'
+                    ? $totalTerbayar + $totalPotongan
+                    : (float) $tagihan->nominal_tagihan + $totalTerbayar);
+
+            $status = $tagihan->status === 'lunas'
+                ? 'lunas'
+                : ($payments->isNotEmpty() ? 'cicilan' : 'tunggakan');
+            $sisaTagihan = $status === 'lunas' ? 0.0 : (float) $tagihan->nominal_tagihan;
+        } else {
+            $totalTagihan = $totalTerbayar + $totalPotongan;
+            $status = $payments->isNotEmpty() && $payments->every(fn ($p) => $p->status === 'lunas')
+                ? 'lunas'
+                : ($payments->isNotEmpty() ? 'cicilan' : 'belum_bayar');
+            $sisaTagihan = $status === 'lunas' ? 0.0 : max(0.0, $totalTagihan - $totalTerbayar);
+        }
+
+        $jenisLabel = $tagihan?->jenisPembayaran?->nama
+            ?? $payments->first()?->jenisPembayaran?->nama
+            ?? match ($jenisKey) {
+                'spp'           => 'SPP',
+                'daftar_ulang'  => 'Daftar Ulang',
+                'daftar_masuk'  => 'Biaya Pendaftaran',
+                default         => 'Pembayaran',
+            };
+
+        $periode = '';
+        if ($tagihan && ! empty($tagihan->detail)) {
+            $periode = collect($tagihan->detail)->map(function ($item) {
+                $jenis = $item['jenis'] ?? '';
+                if (! empty($item['bulan'])) {
+                    return trim($jenis . ' ' . $this->getBulanLabel((string) $item['bulan']) . ' ' . ($item['tahun'] ?? ''));
+                }
+                if (str_contains(strtolower($jenis), 'daftar ulang')) {
+                    $t = (int) ($item['tahun'] ?? 0);
+                    return $jenis . ' T.A ' . $t . '/' . ($t + 1);
+                }
+                return trim($jenis . ' ' . ($item['tahun'] ?? ''));
+            })->unique()->implode(', ');
+        } elseif ($jenisKey === 'spp' && $bulan) {
+            $periode = 'SPP ' . $this->getBulanLabel((string) $bulan) . ' ' . $tahun;
+        } elseif ($jenisKey === 'daftar_ulang') {
+            $t = (int) $tahun;
+            $periode = 'Daftar Ulang T.A ' . $t . '/' . ($t + 1);
+        } elseif ($jenisKey === 'daftar_masuk') {
+            $periode = 'Biaya Pendaftaran ' . $tahun;
+        }
+
+        $riwayat = $payments->map(function ($p) {
+            $tanggal = $p->tgl_bayar_struk ?? $p->tanggal_bayar;
+
+            return [
+                'tanggal'           => $tanggal ? Carbon::parse($tanggal)->format('d M Y') : '—',
+                'nominal'           => (float) $p->nominal,
+                'potongan'          => (float) ($p->potongan ?? 0),
+                'keterangan_diskon' => $p->no_ref,
+                'rekening'          => $p->rekening_tujuan,
+                'pengirim'          => $p->nama_rekening_pengirim,
+                'struk_url'         => $p->bukti_url,
+                'status'            => $p->status,
+            ];
+        })->values()->all();
+
+        return [
+            'siswa'         => $siswa,
+            'status'        => $status,
+            'jenis'         => $jenisLabel,
+            'periode'       => $periode,
+            'totalTagihan'  => $totalTagihan,
+            'totalTerbayar' => $totalTerbayar,
+            'totalPotongan' => $totalPotongan,
+            'sisaTagihan'   => $sisaTagihan,
+            'pembayarans'   => $riwayat,
+        ];
     }
 
     // ─── Action: Kirim Tagihan via WhatsApp (modal + opsi gabungan) ───────────

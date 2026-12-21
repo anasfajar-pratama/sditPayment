@@ -652,7 +652,10 @@
 
                                 {{-- ── Cell pertama: BP (new entry) atau Daftar Ulang + Juli ── --}}
                                 @if(!($matrix['is_dta'] ?? false))
-                                @php $fc = $row['first_cell']; @endphp
+                                @php
+                                    $fc = $row['first_cell'];
+                                    $jenisCell = ($row['is_new_entry'] ?? false) ? 'daftar_masuk' : 'daftar_ulang';
+                                @endphp
                                     @php
                                         $fcBg = match($fc['status']) {
                                             'lunas'    => '#f0fdf4', 'cicilan'  => '#fffbeb',
@@ -672,6 +675,12 @@
                                             <div style="font-size:0.68rem;color:#166534;font-variant-numeric:tabular-nums;font-weight:700;">
                                                 {{ number_format($fc['nominal'], 0, ',', '.') }}
                                             </div>
+                                            <div style="margin-top:0.25rem;">
+                                                <button wire:click="mountAction('riwayatPembayaran', { siswa_id: {{ $row['siswa_id'] }}, jenis: '{{ $jenisCell }}', bulan: null, tahun: '{{ $tahunMatrix }}', tagihan_id: {{ $fc['tagihan_id'] ?? 'null' }} })"
+                                                    style="font-size:0.6rem;background:#0369a1;color:#fff;border:none;border-radius:0.25rem;padding:0.1rem 0.35rem;cursor:pointer;"
+                                                    onmouseover="this.style.background='#075985'"
+                                                    onmouseout="this.style.background='#0369a1'">History</button>
+                                            </div>
                                         @elseif ($fc['status'] === 'cicilan')
                                             <div style="font-size:0.65rem;color:#92400e;font-weight:600;white-space:nowrap;">
                                                 🟠 {{ $fc['tanggal'] }}
@@ -682,13 +691,19 @@
                                             <div style="font-size:0.6rem;color:#b91c1c;margin-top:0.15rem;">
                                                 Sisa: Rp {{ number_format($fc['sisa'] ?? 0, 0, ',', '.') }}
                                             </div>
-                                            @if ($fc['tagihan_id'] ?? null)
-                                                <button wire:click="mountAction('bayar', { tagihan_id: {{ $fc['tagihan_id'] }} })"
-                                                    style="margin-top:0.25rem;font-size:0.6rem;background:#dc2626;color:#fff;
-                                                           border:none;border-radius:0.25rem;padding:0.1rem 0.35rem;cursor:pointer;"
-                                                    onmouseover="this.style.background='#b91c1c'"
-                                                    onmouseout="this.style.background='#dc2626'">Bayar</button>
-                                            @endif
+                                            <div style="display:flex;gap:0.25rem;justify-content:center;flex-wrap:wrap;margin-top:0.25rem;">
+                                                <button wire:click="mountAction('riwayatPembayaran', { siswa_id: {{ $row['siswa_id'] }}, jenis: '{{ $jenisCell }}', bulan: null, tahun: '{{ $tahunMatrix }}', tagihan_id: {{ $fc['tagihan_id'] ?? 'null' }} })"
+                                                    style="font-size:0.6rem;background:#0369a1;color:#fff;border:none;border-radius:0.25rem;padding:0.1rem 0.35rem;cursor:pointer;"
+                                                    onmouseover="this.style.background='#075985'"
+                                                    onmouseout="this.style.background='#0369a1'">History</button>
+                                                @if ($fc['tagihan_id'] ?? null)
+                                                    <button wire:click="mountAction('bayar', { tagihan_id: {{ $fc['tagihan_id'] }} })"
+                                                        style="font-size:0.6rem;background:#dc2626;color:#fff;
+                                                               border:none;border-radius:0.25rem;padding:0.1rem 0.35rem;cursor:pointer;"
+                                                        onmouseover="this.style.background='#b91c1c'"
+                                                        onmouseout="this.style.background='#dc2626'">Bayar</button>
+                                                @endif
+                                            </div>
                                         @elseif ($fc['status'] === 'tunggakan')
                                             <div style="font-size:0.65rem;color:#b91c1c;font-weight:700;">🔴 Tunggakan</div>
                                             <div style="font-size:0.68rem;color:#dc2626;font-variant-numeric:tabular-nums;">
@@ -734,6 +749,12 @@
                                             <div style="font-size:0.68rem;color:#166534;font-variant-numeric:tabular-nums;font-weight:700;">
                                                 {{ number_format($cell['nominal'], 0, ',', '.') }}
                                             </div>
+                                            <div style="margin-top:0.25rem;">
+                                                <button wire:click="mountAction('riwayatPembayaran', { siswa_id: {{ $row['siswa_id'] }}, jenis: 'spp', bulan: '{{ $cell['bulan'] }}', tahun: '{{ $cell['tahun'] }}', tagihan_id: {{ $cell['tagihan_id'] ?? 'null' }} })"
+                                                    style="font-size:0.6rem;background:#0369a1;color:#fff;border:none;border-radius:0.25rem;padding:0.1rem 0.35rem;cursor:pointer;"
+                                                    onmouseover="this.style.background='#075985'"
+                                                    onmouseout="this.style.background='#0369a1'">History</button>
+                                            </div>
                                         @elseif ($cell['status'] === 'cicilan')
                                             <div style="font-size:0.6rem;color:#b45309;font-weight:700;line-height:1.2;">🟠 Kurang Bayar</div>
                                             <div style="font-size:0.62rem;color:#92400e;white-space:nowrap;">
@@ -744,13 +765,19 @@
                                                     Sisa: Rp {{ number_format($cell['sisa'], 0, ',', '.') }}
                                                 </div>
                                             @endif
-                                            @if ($cell['tagihan_id'] ?? null)
-                                                <button wire:click="mountAction('bayar', { tagihan_id: {{ $cell['tagihan_id'] }} })"
-                                                    style="margin-top:0.25rem;font-size:0.6rem;background:#dc2626;color:#fff;
-                                                           border:none;border-radius:0.25rem;padding:0.1rem 0.35rem;cursor:pointer;"
-                                                    onmouseover="this.style.background='#b91c1c'"
-                                                    onmouseout="this.style.background='#dc2626'">Bayar</button>
-                                            @endif
+                                            <div style="display:flex;gap:0.25rem;justify-content:center;flex-wrap:wrap;margin-top:0.25rem;">
+                                                <button wire:click="mountAction('riwayatPembayaran', { siswa_id: {{ $row['siswa_id'] }}, jenis: 'spp', bulan: '{{ $cell['bulan'] }}', tahun: '{{ $cell['tahun'] }}', tagihan_id: {{ $cell['tagihan_id'] ?? 'null' }} })"
+                                                    style="font-size:0.6rem;background:#0369a1;color:#fff;border:none;border-radius:0.25rem;padding:0.1rem 0.35rem;cursor:pointer;"
+                                                    onmouseover="this.style.background='#075985'"
+                                                    onmouseout="this.style.background='#0369a1'">History</button>
+                                                @if ($cell['tagihan_id'] ?? null)
+                                                    <button wire:click="mountAction('bayar', { tagihan_id: {{ $cell['tagihan_id'] }} })"
+                                                        style="font-size:0.6rem;background:#dc2626;color:#fff;
+                                                               border:none;border-radius:0.25rem;padding:0.1rem 0.35rem;cursor:pointer;"
+                                                        onmouseover="this.style.background='#b91c1c'"
+                                                        onmouseout="this.style.background='#dc2626'">Bayar</button>
+                                                @endif
+                                            </div>
                                         @elseif ($cell['status'] === 'tunggakan')
                                             <div style="font-size:0.65rem;color:#b91c1c;font-weight:700;">🔴 {{ number_format($cell['nominal'], 0, ',', '.') }}</div>
                                             @if ($cell['tagihan_id'] ?? null)
