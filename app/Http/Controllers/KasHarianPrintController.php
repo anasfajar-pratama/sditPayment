@@ -6,7 +6,6 @@ namespace App\Http\Controllers;
 
 use App\Exports\KasHarianExport;
 use App\Models\KasHarian;
-use App\Models\SaldoAwalBulan;
 use App\Traits\ExportsCsv;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,7 +28,6 @@ class KasHarianPrintController extends Controller
 
         return view('pdf.kas-harian', [
             'entries' => $report['entries'],
-            'saldoAwal' => $report['saldoAwal'],
             'totalDebit' => $report['totalDebit'],
             'totalKredit' => $report['totalKredit'],
             'saldoAkhir' => $report['saldoAkhir'],
@@ -101,9 +99,7 @@ class KasHarianPrintController extends Controller
             ->orderBy('id')
             ->get();
 
-        $saldoAwal = $this->saldoAwal($mode, $bulan, $tahun, $tanggal, $dari);
-
-        $saldo = $saldoAwal;
+        $saldo = 0;
         $entries = [];
         $totalDebit = 0.0;
         $totalKredit = 0.0;
@@ -133,40 +129,13 @@ class KasHarianPrintController extends Controller
         return [
             'mode' => $mode,
             'entries' => $entries,
-            'saldoAwal' => $saldoAwal,
             'totalDebit' => $totalDebit,
             'totalKredit' => $totalKredit,
-            'saldoAkhir' => $saldoAwal + $totalDebit - $totalKredit,
+            'saldoAkhir' => $totalDebit - $totalKredit,
             'judulPeriode' => $this->periodeLabel($mode, $bulan, $tahun, $tanggal, $dari, $sampai),
             'dari' => $dari,
             'sampai' => $sampai,
         ];
-    }
-
-    private function saldoAwal(string $mode, string $bulan, string $tahun, string $tanggal, string $dari): float
-    {
-        if ($mode === 'bulanan') {
-            return SaldoAwalBulan::getSaldo($bulan, $tahun);
-        }
-
-        $startDate = match ($mode) {
-            'harian' => $tanggal,
-            '7hari' => $tanggal,
-            'range' => $dari,
-            default => $tanggal,
-        };
-
-        $start = Carbon::parse($startDate);
-        $saldo = SaldoAwalBulan::getSaldo($start->format('m'), $start->format('Y'));
-
-        $before = KasHarian::whereYear('tanggal', $start->format('Y'))
-            ->whereMonth('tanggal', $start->format('m'))
-            ->whereDate('tanggal', '<', $startDate);
-
-        $saldo += (float) (clone $before)->sum('debit');
-        $saldo -= (float) (clone $before)->sum('kredit');
-
-        return $saldo;
     }
 
     private function periodeLabel(string $mode, string $bulan, string $tahun, string $tanggal, string $dari, string $sampai): string

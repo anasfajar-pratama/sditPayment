@@ -14,6 +14,7 @@ use App\Models\MasterRekeningTujuan;
 use App\Models\SaldoAwalBulan;
 use Carbon\Carbon;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
@@ -514,53 +515,56 @@ class KasHarianPage extends Page
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('cetakPdf')
-                ->label('Cetak PDF')
+            ActionGroup::make([
+                Action::make('exportCsv')
+                    ->label('Export CSV')
+                    ->icon('heroicon-o-arrow-down-tray')
+                    ->action(function () {
+                        $url = route('export.kas-harian', [
+                            'mode'    => $this->filterMode,
+                            'bulan'   => $this->filterBulan,
+                            'tahun'   => $this->filterTahun,
+                            'tanggal' => $this->filterTanggal,
+                            'dari'    => $this->filterDari,
+                            'sampai'  => $this->filterSampai,
+                        ]);
+                        $this->js("window.open('{$url}', '_blank')");
+                    }),
+
+                Action::make('exportExcel')
+                    ->label('Export Excel')
+                    ->icon('heroicon-o-document-arrow-down')
+                    ->action(function () {
+                        $url = route('export.kas-harian.excel', [
+                            'mode'    => $this->filterMode,
+                            'bulan'   => $this->filterBulan,
+                            'tahun'   => $this->filterTahun,
+                            'tanggal' => $this->filterTanggal,
+                            'dari'    => $this->filterDari,
+                            'sampai'  => $this->filterSampai,
+                        ]);
+                        $this->js("window.open('{$url}', '_blank')");
+                    }),
+
+                Action::make('cetakPdf')
+                    ->label('Cetak PDF')
+                    ->icon('heroicon-o-printer')
+                    ->action(function () {
+                        $url = route('kas-harian.print', [
+                            'mode'    => $this->filterMode,
+                            'bulan'   => $this->filterBulan,
+                            'tahun'   => $this->filterTahun,
+                            'tanggal' => $this->filterTanggal,
+                            'dari'    => $this->filterDari,
+                            'sampai'  => $this->filterSampai,
+                        ]);
+                        $this->js("window.open('{$url}', '_blank')");
+                    }),
+            ])
+                ->label('Cetak')
                 ->icon('heroicon-o-printer')
                 ->color('gray')
-                ->action(function () {
-                    $url = route('kas-harian.print', [
-                        'mode'    => $this->filterMode,
-                        'bulan'   => $this->filterBulan,
-                        'tahun'   => $this->filterTahun,
-                        'tanggal' => $this->filterTanggal,
-                        'dari'    => $this->filterDari,
-                        'sampai'  => $this->filterSampai,
-                    ]);
-                    $this->js("window.open('{$url}', '_blank')");
-                }),
-
-            Action::make('exportCsv')
-                ->label('Export CSV')
-                ->icon('heroicon-o-arrow-down-tray')
-                ->color('success')
-                ->action(function () {
-                    $url = route('export.kas-harian', [
-                        'mode'    => $this->filterMode,
-                        'bulan'   => $this->filterBulan,
-                        'tahun'   => $this->filterTahun,
-                        'tanggal' => $this->filterTanggal,
-                        'dari'    => $this->filterDari,
-                        'sampai'  => $this->filterSampai,
-                    ]);
-                    $this->js("window.open('{$url}', '_blank')");
-                }),
-
-            Action::make('exportExcel')
-                ->label('Export Excel')
-                ->icon('heroicon-o-document-arrow-down')
-                ->color('success')
-                ->action(function () {
-                    $url = route('export.kas-harian.excel', [
-                        'mode'    => $this->filterMode,
-                        'bulan'   => $this->filterBulan,
-                        'tahun'   => $this->filterTahun,
-                        'tanggal' => $this->filterTanggal,
-                        'dari'    => $this->filterDari,
-                        'sampai'  => $this->filterSampai,
-                    ]);
-                    $this->js("window.open('{$url}', '_blank')");
-                }),
+                ->button(),
 
             Action::make('setSaldoAwal')
                 ->label('Set Saldo Awal')
