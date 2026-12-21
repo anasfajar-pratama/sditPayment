@@ -76,74 +76,69 @@
                 <p class="text-sm">Belum ada pembayaran.</p>
             </div>
         @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm text-left k-grid-table">
-                    <thead>
-                        <tr class="border-b border-gray-200 dark:border-gray-700">
-                            <th class="pb-2 pr-3 font-semibold text-gray-600 dark:text-gray-300">No</th>
-                            <th class="pb-2 pr-3 font-semibold text-gray-600 dark:text-gray-300 whitespace-nowrap">Tanggal Bayar</th>
-                            <th class="pb-2 pr-3 font-semibold text-gray-600 dark:text-gray-300 text-right whitespace-nowrap">Nominal</th>
-                            <th class="pb-2 pr-3 font-semibold text-gray-600 dark:text-gray-300 text-right whitespace-nowrap">Potongan Diskon</th>
-                            <th class="pb-2 pr-3 font-semibold text-gray-600 dark:text-gray-300">Keterangan Diskon</th>
-                            <th class="pb-2 pr-3 font-semibold text-gray-600 dark:text-gray-300 whitespace-nowrap">Rekening Tujuan</th>
-                            <th class="pb-2 text-center font-semibold text-gray-600 dark:text-gray-300">Struk</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100 dark:divide-gray-700/50">
-                        @foreach ($pembayarans as $bayar)
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
-                                <td class="py-2.5 pr-3 text-gray-500 dark:text-gray-400">{{ $loop->iteration }}</td>
-                                <td class="py-2.5 pr-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">
+            <div class="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+                @foreach ($pembayarans as $bayar)
+                    <div class="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-start sm:justify-between {{ $loop->last ? '' : 'border-b border-gray-100 dark:border-gray-700' }}">
+                        <div class="flex min-w-0 flex-1 items-start gap-2">
+                            <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-700 text-xs font-semibold text-gray-500 dark:text-gray-300">
+                                {{ $loop->iteration }}
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-sm font-medium text-gray-950 dark:text-white whitespace-nowrap">
                                     {{ $bayar['tanggal'] }}
-                                </td>
-                                <td class="py-2.5 pr-3 text-right font-medium text-gray-800 dark:text-gray-200 whitespace-nowrap">
-                                    Rp {{ number_format($bayar['nominal'], 0, ',', '.') }}
-                                </td>
-                                <td class="py-2.5 pr-3 text-right text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                </div>
+                                <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400 break-words"
+                                     style="overflow-wrap:anywhere;">
                                     @if ($bayar['potongan'] > 0)
-                                        &minus;Rp {{ number_format($bayar['potongan'], 0, ',', '.') }}
-                                    @else
-                                        &mdash;
+                                        <span class="min-w-0">
+                                            Potongan Diskon:
+                                            <span class="font-medium text-gray-600 dark:text-gray-300">&minus;Rp {{ number_format($bayar['potongan'], 0, ',', '.') }}</span>
+                                        </span>
                                     @endif
-                                </td>
-                                <td class="py-2.5 pr-3 text-gray-600 dark:text-gray-300">
-                                    {{ $bayar['keterangan_diskon'] ?: '—' }}
-                                </td>
-                                <td class="py-2.5 pr-3 text-gray-600 dark:text-gray-300 whitespace-nowrap">
-                                    {{ $bayar['rekening'] ?: '—' }}
-                                    @if ($bayar['pengirim'])
-                                        ({{ $bayar['pengirim'] }})
+                                    @if (! empty($bayar['keterangan_diskon']))
+                                        <span class="min-w-0">
+                                            Keterangan Diskon:
+                                            <span class="font-medium text-gray-600 dark:text-gray-300">{{ $bayar['keterangan_diskon'] }}</span>
+                                        </span>
                                     @endif
-                                </td>
-                                <td class="py-2.5 text-center">
-                                    @if ($bayar['struk_url'])
-                                        <x-filament::button
-                                            tag="a"
-                                            size="xs"
-                                            color="info"
-                                            icon="heroicon-m-eye"
-                                            :href="$bayar['struk_url']"
-                                            target="_blank"
-                                        >
-                                            Lihat Struk
-                                        </x-filament::button>
-                                    @else
-                                        <span class="text-gray-300">&mdash;</span>
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                    <tfoot>
-                        <tr class="border-t border-gray-300 dark:border-gray-600">
-                            <td class="pt-2.5 pr-3 font-semibold text-gray-700 dark:text-gray-200" colspan="2">Total Terbayar</td>
-                            <td class="pt-2.5 pr-3 text-right font-bold text-gray-800 dark:text-gray-200 whitespace-nowrap">
-                                Rp {{ number_format($totalTerbayar, 0, ',', '.') }}
-                            </td>
-                            <td colspan="4"></td>
-                        </tr>
-                    </tfoot>
-                </table>
+                                    <span class="min-w-0">
+                                        Rekening Tujuan:
+                                        <span class="font-medium text-gray-600 dark:text-gray-300">{{ $bayar['rekening'] ?: '—' }}@if ($bayar['pengirim']) ({{ $bayar['pengirim'] }})@endif</span>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <span class="text-sm font-semibold text-gray-950 dark:text-white whitespace-nowrap"
+                                  style="font-variant-numeric:tabular-nums;">
+                                Rp {{ number_format($bayar['nominal'], 0, ',', '.') }}
+                            </span>
+                            @if ($bayar['struk_url'])
+                                <x-filament::button
+                                    tag="a"
+                                    size="xs"
+                                    color="info"
+                                    icon="heroicon-m-eye"
+                                    :href="$bayar['struk_url']"
+                                    target="_blank"
+                                >
+                                    Lihat Struk
+                                </x-filament::button>
+                            @else
+                                <span class="text-gray-400">&mdash;</span>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+
+                <div class="flex items-center justify-between border-t border-gray-200 dark:border-gray-700 px-3 py-2.5">
+                    <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">Total Terbayar</span>
+                    <span class="text-sm font-bold text-gray-950 dark:text-white whitespace-nowrap"
+                          style="font-variant-numeric:tabular-nums;">
+                        Rp {{ number_format($totalTerbayar, 0, ',', '.') }}
+                    </span>
+                </div>
             </div>
         @endif
     </div>
