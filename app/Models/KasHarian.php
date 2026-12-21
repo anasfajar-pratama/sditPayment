@@ -235,7 +235,9 @@ class KasHarian extends Model
     }
 
     /**
-     * Ringkas baris Kas Harian menjadi 1 baris per tanggal (setoran kas harian).
+     * Ringkas Kas Harian untuk Kas Gabungan:
+     * - 1 baris SETORAN KAS HARIAN per tanggal untuk CASH + PENGELUARAN (non-yayasan).
+     * - Transfer, Pendapatan Yayasan, dan Pengeluaran Yayasan tampil detail per transaksi.
      */
     public static function ringkasanHarian(iterable $rows): array
     {
@@ -249,14 +251,33 @@ class KasHarian extends Model
 
             if (! isset($days[$key])) {
                 $days[$key] = [
-                    'tanggal' => $tanggal->startOfDay(),
-                    'debit'   => 0.0,
-                    'kredit'  => 0.0,
+                    'tanggal'        => $tanggal->startOfDay(),
+                    'setoran_debit'  => 0.0,
+                    'setoran_kredit' => 0.0,
+                    'ada_setoran'    => false,
+                    'details'        => [],
                 ];
             }
 
-            $days[$key]['debit']  += (float) ($row->debit ?? 0);
-            $days[$key]['kredit'] += (float) ($row->kredit ?? 0);
+            $debit     = (float) ($row->debit ?? 0);
+            $kredit    = (float) ($row->kredit ?? 0);
+            $isYayasan = (bool) ($row->is_yayasan ?? false);
+            $rekening  = $row->rekening_tujuan;
+            $isTransfer = ! $isYayasan && $debit > 0 && $rekening !== null && $rekening !== 'Cash';
+
+            if ($isYayasan || $isTransfer) {
+                if ($debit > 0 || $kredit > 0) {
+                    $days[$key]['details'][] = [
+                        'uraian' => $row->uraian,
+                        'debit'  => $debit,
+                        'kredit' => $kredit,
+                    ];
+                }
+            } elseif ($debit > 0 || $kredit > 0) {
+                $days[$key]['setoran_debit']  += $debit;
+                $days[$key]['setoran_kredit'] += $kredit;
+                $days[$key]['ada_setoran']     = true;
+            }
         }
 
         ksort($days);
@@ -271,15 +292,36 @@ class KasHarian extends Model
         foreach ($days as $key => $day) {
             $tanggal = $day['tanggal'];
             $namaBulan = $bulanIndonesia[$tanggal->month] ?? $tanggal->format('F');
+            $saldo = 0.0;
 
-            $result[] = [
-                'tanggal'     => $tanggal,
-                'tanggal_raw' => $key,
-                'uraian'      => 'SETORAN KAS HARIAN ' . $tanggal->day . ' ' . $namaBulan . ' ' . $tanggal->year,
-                'debit'       => $day['debit'],
-                'kredit'      => $day['kredit'],
-                'saldo'       => $day['debit'] - $day['kredit'],
-            ];
+            if ($day['ada_setoran']) {
+                $saldoSetoran = $day['setoran_debit'] - $day['setoran_kredit'];
+                $saldo = $saldoSetoran;
+
+                $result[] = [
+                    'tanggal'     => $tanggal,
+                    'tanggal_raw' => $key,
+                    'tipe'        => 'setoran',
+                    'uraian'      => 'SETORAN KAS HARIAN ADMIN ' . $tanggal->day . ' ' . $namaBulan . ' ' . $tanggal->year,
+                    'debit'       => $day['setoran_debit'],
+                    'kredit'      => $day['setoran_kredit'],
+                    'saldo'       => $saldoSetoran,
+                ];
+            }
+
+            foreach ($day['details'] as $detail) {
+                $saldo += $detail['debit'] - $detail['kredit'];
+
+                $result[] = [
+                    'tanggal'     => $tanggal,
+                    'tanggal_raw' => $key,
+                    'tipe'        => 'detail',
+                    'uraian'      => $detail['uraian'],
+                    'debit'       => $detail['debit'],
+                    'kredit'      => $detail['kredit'],
+                    'saldo'       => $saldo,
+                ];
+            }
         }
 
         return $result;

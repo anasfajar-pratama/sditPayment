@@ -133,21 +133,13 @@ class KasHarianPage extends Page
         $rows = $this->buildQuery()->orderBy('tanggal')->orderBy('id')->get();
 
         $result = [];
-        foreach (KasHarian::ringkasanHarian($rows) as $day) {
+        foreach (KasHarian::ringkasanHarian($rows) as $item) {
             $result[] = [
-                'id'               => null,
-                'tanggal'          => $day['tanggal']->format('d M y'),
-                'uraian'           => $day['uraian'],
-                'sub_kategori'     => null,
-                'akun'             => null,
-                'rekening_tujuan'  => null,
-                'debit'            => $day['debit'] > 0 ? $day['debit'] : 0.0,
-                'kredit'           => $day['kredit'] > 0 ? $day['kredit'] : 0.0,
-                'saldo'            => $day['saldo'],
-                'source'           => 'summary',
-                'bukti'            => null,
-                'bukti_url'        => null,
-                'source_bukti_url' => null,
+                'tanggal' => $item['tanggal']->format('d M y'),
+                'uraian'  => $item['uraian'],
+                'debit'   => $item['debit'] > 0 ? $item['debit'] : 0.0,
+                'kredit'  => $item['kredit'] > 0 ? $item['kredit'] : 0.0,
+                'saldo'   => $item['saldo'],
             ];
         }
 

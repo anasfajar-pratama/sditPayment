@@ -317,7 +317,7 @@
             <tfoot>
                 <tr>
                     <td colspan="3" style="font-size:10px;color:#6b7280;">
-                        {{ count($entries) }} hari
+                        {{ count($entries) }} baris
                     </td>
                     <td class="right debit-total">
                         Rp {{ number_format($totalDebit, 0, ',', '.') }}

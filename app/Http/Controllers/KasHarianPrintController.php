@@ -100,16 +100,16 @@ class KasHarianPrintController extends Controller
         $totalDebit = 0.0;
         $totalKredit = 0.0;
 
-        foreach (KasHarian::ringkasanHarian($rows) as $day) {
-            $totalDebit += $day['debit'];
-            $totalKredit += $day['kredit'];
+        foreach (KasHarian::ringkasanHarian($rows) as $item) {
+            $totalDebit += $item['debit'];
+            $totalKredit += $item['kredit'];
 
             $entries[] = [
-                'tanggal' => $day['tanggal']->format('d M Y'),
-                'uraian' => $day['uraian'],
-                'debit' => $day['debit'],
-                'kredit' => $day['kredit'],
-                'saldo' => $day['saldo'],
+                'tanggal' => $item['tanggal']->format('d M Y'),
+                'uraian' => $item['uraian'],
+                'debit' => $item['debit'],
+                'kredit' => $item['kredit'],
+                'saldo' => $item['saldo'],
             ];
         }
 

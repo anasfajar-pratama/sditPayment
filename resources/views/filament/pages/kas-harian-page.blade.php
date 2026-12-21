@@ -215,7 +215,7 @@
                     Kas Gabungan &mdash; {{ $this->judulPeriode }}
                 </h2>
                 <span style="font-size:0.75rem;color:#9ca3af;">
-                    {{ count($this->entries) }} hari
+                    {{ count($this->entries) }} baris
                 </span>
             </div>
 
